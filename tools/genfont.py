@@ -57,7 +57,7 @@ G = {
 LINES = [
     "A HIGHTOWER PRODUCTION",                       # 0
     "HIGHTOWER",                                    # 1
-    "64K OF PURE X86-64 ASSEMBLER",                 # 2
+    "X86-64 ASSEMBLER + GLSL IN 14 KB",             # 2
     "CODE + SYNTH + SHADERS",                       # 3
     "REACH FOR THE SKY",                            # 4
     "GREETINGS TO  FARBRAUSCH * CONSPIRACY * FAIRLIGHT * "
@@ -71,6 +71,7 @@ LINES = [
     "IGNITION SEQUENCE",                            # 9
     "ONE SMALL STEP FOR A TOWER",                   # 10
     "0123456789",                                   # 11 countdown digits
+    "NO SAMPLES. NO TEXTURES.",                     # 12
 ]
 
 def glyph_bits(ch):

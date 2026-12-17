@@ -27,7 +27,7 @@ The built binaries `hightower`, `hightower.packed` and `preview.png` are committ
 
 ## Build pipeline (it spans several files)
 
-1. `tools/genfont.py` -> `build/text.glsl`: the 5x5 font bitmap `F[]`, the text string glyph indices `X[]`, and `#define Ln offset,len` plus `#define Nn len` for each line in `LINES`. **The shader refers to text by line index (`L0`..`L8`, `N5` sizes the scroller)**, so if you reorder or insert lines, update the shader's uses.
+1. `tools/genfont.py` -> `build/text.glsl`: the 5x5 font bitmap `F[]`, the text string glyph indices `X[]`, and `#define Ln offset,len` plus `#define Nn len` for each line in `LINES`. **The shader refers to text by line index (`L0`..`L12`, `N5` sizes the scroller)**, so if you reorder or insert lines, update the shader's uses.
 2. `tools/minify.py` concatenates `src/header.glsl` (`#version 130`), `build/text.glsl` and `src/tower.frag` into `build/shader.glsl`. It strips comments and whitespace and keeps preprocessor lines. It is regex-based, not a parser, so avoid constructs that it could break.
 3. `src/post.frag` is minified the same way into `build/post.glsl` (header + post only, no text).
 4. `src/hightower.s` pulls in both minified shaders with `.incbin "build/shader.glsl"` / `"build/post.glsl"` (path relative to the repo root, so run `as` from the root).

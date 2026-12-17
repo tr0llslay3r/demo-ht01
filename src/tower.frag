@@ -721,7 +721,7 @@ void main(){
     float tf = 0.;
     if (T > 3. && T < 11.){ tf = smoothstep(3., 4., T) * smoothstep(11., 10., T); tx = txt(uv, L0, .021, vec2(0, -.55)); }
     if (T > 18. && T < 27.){ tf = smoothstep(18., 18.5, T) * smoothstep(27., 26., T); tx = txt(uv, L1, .044 + (T - 18.) * .0012, vec2(0, .1)); }
-    if (T > 50. && T < 58.){ tf = smoothstep(50., 51., T) * smoothstep(58., 57., T); tx = txt(uv, L2, .017, vec2(0, -.6)); }
+    if (T > 50. && T < 58.){ tf = smoothstep(50., 51., T) * smoothstep(58., 57., T); tx = max(txt(uv, L2, .016, vec2(0, -.54)), txt(uv, L12, .012, vec2(0, -.67))); }
     if (T > 66. && T < 74.){ tf = smoothstep(66., 67., T) * smoothstep(74., 73., T); tx = max(txt(uv, L3, .021, vec2(0, -.52)), txt(uv, L8, .013, vec2(0, -.66))); }
     if (T > 82. && T < 90.){ tf = smoothstep(82., 83., T) * smoothstep(90., 89., T); tx = txt(uv, L4, .028, vec2(0, 0)); }
     if (T > 97.5 && T < 120.){
