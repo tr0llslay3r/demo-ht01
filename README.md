@@ -19,8 +19,8 @@ and this README) was written by Claude Opus 5.5, an AI model made by Anthropic.
 
 | file               | size     |
 |--------------------|----------|
-| `hightower`        | ~41 KB (plain ELF) |
-| `hightower.packed` | ~13 KB (self-extracting lzma dropper) |
+| `hightower`        | ~44 KB (plain ELF) |
+| `hightower.packed` | ~14 KB (self-extracting lzma dropper) |
 
 Both are well under 64 KB.
 
@@ -64,7 +64,8 @@ make shot       # optional: headless EGL frame grabber for testing the shaders (
   worlds have their own renderers: a Menger-sponge machine room inside the tower, an orbital
   planet with aurora and sunrise, and a cratered moon with soft shadows and a landing lander.
 * **`src/post.frag`**: the second pass. The frame is rendered into a mipmapped float texture,
-  and the mip chain gives the bloom almost for free; plus lens chromatic aberration and grain.
+  and the mip chain gives the bloom almost for free; plus FXAA antialiasing, lens chromatic
+  aberration and grain.
 * **`tools/genfont.py`**: generates the font and the text lines as GLSL const arrays
 * **`tools/pack.sh`**: the classic Linux intro dropper (shell stub followed by an lzma payload)
 
@@ -80,7 +81,7 @@ make shot       # optional: headless EGL frame grabber for testing the shaders (
 | 80–96  | 40–47 | build-up: the tower segments twist      | snare roll             |
 | 96–120 | 48–59 | drop: fly-in over the city, greetings, then a dive in through a lit window | everything |
 | 120–136| 60–67 | inside the tower: fractal machine room, the core charges, countdown, whiteout | kick, bass, hats, arp; + snare |
-| 136–144| 68–71 | pull-back, the crown launches as a rocket, the camera follows it into the night | pad + arp, launch rumble |
+| 136–144| 68–71 | ignition in a cloud of smoke, the crown launches on a jet with shock diamonds, the camera follows it into the night | pad + arp, launch rumble |
 | 144–152| 72–75 | orbit: night-side planet, city lights, aurora, the rocket heads for the horizon | pad, then arp |
 | 152–160| 76–79 | sunrise over the limb, the sun's glare whites out into the moon | + lead |
 | 160–168| 80–83 | the moon: the crown lands on its engine, dust ring, earthrise | lead, then the drop beat |

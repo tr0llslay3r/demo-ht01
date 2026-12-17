@@ -5,7 +5,7 @@ uniform vec4 U;
 float T, K, LT, TW, SP, LIT, CH, RON, WH;
 int S;
 vec3 G, TQ;
-float M, TD, LF, FL;
+float M, TD, LF, FL, TA, SM, SA;
 float mh(vec2 p);
 
 const float H = 48.;
@@ -334,7 +334,8 @@ vec3 moon(vec3 ro, vec3 rd){
 float tower(vec3 p){
     float y = clamp(p.y, 0., H);
     float seg = floor(y / 4.);
-    p.xz *= R(y * TW + SP * (h1(seg) - .5) * 3.);
+    TA = y * TW + SP * (h1(seg) - .5) * 3.;
+    p.xz *= R(TA);
     float tp = 1. - y / H * .4;
     float w = 3. * tp;
     TQ = p;
@@ -396,7 +397,33 @@ float ao(vec3 p, vec3 n){
 float plume(vec3 p){
     float y0 = H + LF, l = min(LF * .7, 70.) + 3.;
     float k = clamp((y0 - p.y) / l, 0., 1.);
-    return length(p - vec3(0, y0 - k * l, 0)) - .5 - k * 4.;
+    return length(p - vec3(0, y0 - k * l, 0)) - .9 - k * 6.5;
+}
+
+// the rocket engine: a white-hot core with shock diamonds inside a turbulent flame
+vec3 exhaust(vec3 p){
+    float y0 = H + LF, dy = y0 - p.y;
+    float l = min(LF * .7, 70.) + 3., k = clamp(dy / l, 0., 1.);
+    float r = length(p.xz);
+    float tb = n3(vec3(p.xz * 1.3, p.y * .45 + T * 28.));
+    // the diamonds: bright knots every few metres, dim in between, fading down the jet
+    float dm = pow(.5 + .5 * cos(dy * 2.2), 6.);
+    float core = exp(-max(r - .22 - .18 * dm - .2 * k, 0.) * 9.) * exp(-max(dy, 0.) * .16) * step(-.3, dy)
+               * (.12 + .88 * dm);
+    float ow = .45 + k * 4. * (.4 + 1.1 * tb);
+    float outer = exp(-max(r - ow, 0.) * 2.2) * (1. - k) * step(-.5, dy) * (.15 + 1.1 * tb * tb);
+    return vec3(1., .95, .85) * core * 2.6 + mix(vec3(1., .55, .18), vec3(.8, .15, .04), sqrt(k)) * outer * .45;
+}
+
+// exhaust cloud: a ring rolling out from the tower top plus the trail behind the rocket
+float smoke(vec3 p){
+    vec3 q = p - vec3(0, H, 0);
+    float r = length(q.xz);
+    float n = n3(q * .5 + vec3(0, T * .7, 0)) * .55 + n3(q * 1.3 - vec3(T * .4, 0, 0)) * .3 + n3(q * 3.1) * .15;
+    float ring = length(vec2(r - 2. - SM * 4., q.y + .5 - SM * .9)) - 1.6 - SM * 1.8;
+    float trail = r - .5 - max(LF - q.y, 0.) * .035 - SM * .25;
+    trail = max(trail, max(-q.y, q.y - LF + 3.));
+    return clamp((n - .42) * 3.5 - min(ring, trail * 1.5) * .8, 0., 1.) * exp(-SM * .15);
 }
 
 // ring glow distance
@@ -425,8 +452,22 @@ float march(vec3 ro, vec3 rd, int n){
         float st = min(min(d * .9, TD * .6), RON > 0. ? max(r * .5, .1) : 1e3);
         if (FL > 0.){
             float pd = plume(p);
-            st = min(st, max(pd * .5, .1));
-            G += vec3(1., .45, .12) * FL * exp(-max(pd, 0.) * 1.2) * st * (1.2 + .3 * h1(floor(T * 40.)));
+            st = min(st, max(pd * .5, .08));
+            if (pd < .5) G += exhaust(p) * FL * st * exp(-SA);
+            G += vec3(1., .45, .12) * FL * exp(-max(pd, 0.) * .8) * st * .08;
+        }
+        if (SM > 0.){
+            // smoke: absorbs what lies behind it, lit by the engine from below
+            vec3 q = p - vec3(0, H, 0);
+            float sb = max(length(q.xz) - 4. - SM * 7., max(-q.y - 4. - SM, q.y - LF - 2.));
+            if (sb < 0.){
+                st = min(st, .45 + SM * .25);           // coarser as the cloud grows and thins
+                float de = smoke(p) * st;
+                vec3 sc = vec3(.06, .07, .09) * (.6 + n3(p * .7)) + vec3(1., .45, .15) * FL * exp(-length(p - vec3(0, H + LF - 1., 0)) * .12) * .6;
+                G += sc * de * exp(-SA);
+                SA += de * .7;
+            }
+            st = min(st, max(sb * .8, .45 + SM * .25));
         }
         G += vec3(.3, .7, 1.) * RON * exp(-r * 6.) * st * (1.5 + K * 3.);
         float bd = length(p - vec3(0, H + 15. + LF, 0));
@@ -454,21 +495,33 @@ vec3 shade(vec3 ro, vec3 rd, float t, float m){
     if (m == 1.){
         // windows on tower faces
         vec3 q = TQ;
-        float u = abs(q.x) > abs(q.z) ? q.z : q.x;
-        vec2 cell = floor(vec2(u * 2., q.y * 1.));
+        vec2 nl = n.xz * R(TA);
+        bool fx = abs(nl.x) > abs(nl.y);
+        float u = fx ? q.z : q.x;
+        float fw = 3. * (1. - clamp(q.y, 0., H) / H * .4) * .697;   // face half-width up to the chamfer
+        float pw = t * 1.25 / U.z;                                    // world size of one pixel
+        vec2 cell = floor(vec2(u * 2., q.y));
         vec2 f = fract(vec2(u * 2., q.y)) - .5;
-        float win = step(abs(f.x), .32) * step(abs(f.y), .28) * step(0., q.y) * step(abs(mod(q.y, 4.) - 2.), 1.7);
-        float hr = h2(cell + sign(q.x + q.z));
+        float win = smoothstep(pw * 2., -pw * 2., abs(f.x) - .32) * smoothstep(pw, -pw, abs(f.y) - .28)
+                  * step(0., q.y) * step(abs(mod(q.y, 4.) - 2.), 1.7)
+                  * step(.85, max(abs(nl.x), abs(nl.y))) * step(abs(cell.x + .5) * .5 + .2, fw);
+        float hr = h2(cell + (fx ? sign(nl.x) : 3. * sign(nl.y)));
         float on = step(.35, hr) * step(q.y, LIT);
         vec3 wc = mix(vec3(1., .6, .3), vec3(.4, .8, 1.), step(.7, hr));
-        em = win * on * wc * (1.2 + .6 * sin(T * 3. + hr * 40.)) * (1. - WH);
+        em = win * on * wc * (1.2 + .6 * sin(T * 3. + hr * 40.));
+        // far away a window is smaller than a pixel: show the average glow instead of noise
+        em = mix(em, vec3(.75, .62, .5) * .26 * step(q.y, LIT) * step(.85, max(abs(nl.x), abs(nl.y))), smoothstep(.08, .3, pw)) * (1. - WH);
         base = mix(base, vec3(.02), win);
         if (TQ.y < 0.) base = vec3(.3, .32, .35);
     } else if (m == 2.){
         float u = abs(n.x) > .5 ? p.z : p.x;
         vec2 wc = vec2(u * 1.5, p.y * 1.2);
-        float win = step(.8, h2(floor(wc) + floor(p.xz / 10.) * 7.)) * step(.35, fract(wc.x)) * step(.4, fract(wc.y)) * step(.5, abs(n.y - 1.));
-        em = win * mix(vec3(1., .65, .35), vec3(.5, .8, 1.), step(.9, h2(floor(wc)))) * .7 * (1. - WH) * step(.05, p.y);
+        float pw = t * 1.25 / U.z;
+        vec2 fc = fract(wc);
+        float win = step(.8, h2(floor(wc) + floor(p.xz / 10.) * 7.)) * smoothstep(-pw * 1.5, pw * 1.5, fc.x - .35)
+                  * smoothstep(-pw * 1.2, pw * 1.2, fc.y - .4) * step(.5, abs(n.y - 1.));
+        em = win * mix(vec3(1., .65, .35), vec3(.5, .8, 1.), step(.9, h2(floor(wc)))) * .7;
+        em = mix(em, vec3(.75, .68, .6) * .055 * step(.5, abs(n.y - 1.)), smoothstep(.1, .4, pw * 1.5)) * (1. - WH) * step(.05, p.y);
         base = vec3(.05, .055, .07);
     } else {
         vec2 g = abs(fract(p.xz / 10. + .5) - .5) * 10.;
@@ -479,6 +532,11 @@ vec3 shade(vec3 ro, vec3 rd, float t, float m){
     }
     vec3 lc = mix(vec3(.5, .6, .9), vec3(1.), WH);
     vec3 c = base * (dif * lc * 1.2 + sk * mix(vec3(.04, .05, .1), vec3(.8), WH) * a) + sp * .4 * lc * a + em;
+    if (FL > 0.){
+        vec3 lv = vec3(0, H + LF - 1.5, 0) - p;
+        float ld = length(lv);
+        c += base * vec3(1., .5, .2) * FL * max(dot(n, lv / ld), 0.) * 80. / (ld * ld + 8.) * (.85 + .3 * h1(floor(T * 40.)));
+    }
     return c;
 }
 
@@ -495,7 +553,7 @@ void main(){
     // kick envelope (bars 8..31 and 48..59)
     float bt = T * 2.;
     K = ((T >= 16. && T < 64.) || (T >= 96. && T < 136.) || (T >= 162. && T < 168.)) ? exp(-fract(bt) * 7.) : 0.;
-    TW = .0; SP = 0.; LF = 0.; FL = 0.; LIT = 999.; CH = 1.; RON = 0.; WH = 0.;
+    TW = .0; SP = 0.; LF = 0.; FL = 0.; SM = 0.; SA = 0.; LIT = 999.; CH = 1.; RON = 0.; WH = 0.;
     vec3 ro, ta; float roll = 0.;
 
     if (S == 0){
@@ -560,13 +618,14 @@ void main(){
         LT = mod(LT, 8.);
     } else if (S == 7){
         // the crown ignites and lifts off: reach for the sky
-        ro = vec3(0., 22. + LT * 6., 40. + LT * 24.);
-        ta = vec3(0, 26. + LT * 2.5, 0);
-        ta.y = mix(ta.y, H + 4.5 * max(LT - 2., 0.) * max(LT - 2., 0.), smoothstep(4.5, 7.5, LT));
-        RON = 1. - LT / 8.;
+        // close up at the top for ignition, then pull back and follow the rocket
         float lo = max(LT - 2., 0.);
         LF = 4.5 * lo * lo;
-        FL = smoothstep(1.2, 2., LT) * (1. + 2. * exp(-lo * 2.));
+        ro = vec3(9. + LT * 2., 38. + LT * 3.5, 14. + LT * LT * 2.4);
+        ta = vec3(0, H + 1. + LF * .85, 0);
+        RON = 1. - LT / 8.;
+        FL = smoothstep(1.2, 2., LT) * (1. + .8 * exp(-lo * 2.));
+        SM = max(LT - 1.4, 0.);
         float sh = smoothstep(1.2, 2., LT) * exp(-lo * .7) * 1.5;
         ro += vec3(h1(T * 61.) - .5, h1(T * 67.) - .5, 0) * sh;
     } else if (S == 9){
@@ -608,7 +667,7 @@ void main(){
     else {
     G = vec3(0);
     float t = march(ro, rd, 220);
-    float m = M;
+    float m = M, sa = SA;
     col = shade(ro, rd, t, m);
     vec3 p = ro + rd * t;
 
@@ -628,7 +687,7 @@ void main(){
     // fog
     vec3 fc = mix(vec3(.012, .02, .045), vec3(.9, .92, .95), WH);
     col = mix(col, fc, 1. - exp(-t * mix(.0045, .0055, WH)));
-    col += G * (1. - WH * .6);
+    col = col * exp(-sa) + G * (1. - WH * .6);
     }
 
     // flashes on section starts
@@ -646,7 +705,7 @@ void main(){
     col = mix(col, vec3(2.2, 1.6, 1.), tz);
     if (S == 9) col += vec3(.7, .85, 1.) * pow(smoothstep(13.5, 16., LT), 2.) * 3.;
     if (S == 10 && LT > 2.) col += vec3(.9, .85, .8) * exp(-(LT - 2.) * 4.) * .5;
-    if (S == 7 && LT > 2.) col += vec3(1., .8, .6) * exp(-(LT - 2.) * 3.) * .7;
+    if (S == 7 && LT > 2.) col += vec3(1., .8, .6) * exp(-(LT - 2.) * 4.) * .35;
     if (S == 5) col += step(.85, fract(T * (LT < 8. ? 2. : LT < 12. ? 4. : 8.))) * .15 * LT / 16.;
     col += K * vec3(.005, .012, .03) * (1. - WH);
 
@@ -660,11 +719,11 @@ void main(){
     vec3 tc = mix(vec3(.78, .93, 1.), vec3(0.), WH);
     vec2 tx = vec2(0);
     float tf = 0.;
-    if (T > 3. && T < 11.){ tf = smoothstep(3., 4., T) * smoothstep(11., 10., T); tx = txt(uv, L0, .025, vec2(0, -.55)); }
-    if (T > 18. && T < 27.){ tf = smoothstep(18., 18.5, T) * smoothstep(27., 26., T); tx = txt(uv, L1, .07 + (T - 18.) * .002, vec2(0, .1)); }
-    if (T > 50. && T < 58.){ tf = smoothstep(50., 51., T) * smoothstep(58., 57., T); tx = txt(uv, L2, .02, vec2(0, -.6)); }
-    if (T > 66. && T < 74.){ tf = smoothstep(66., 67., T) * smoothstep(74., 73., T); tx = max(txt(uv, L3, .025, vec2(0, -.52)), txt(uv, L8, .015, vec2(0, -.68))); }
-    if (T > 82. && T < 90.){ tf = smoothstep(82., 83., T) * smoothstep(90., 89., T); tx = txt(uv, L4, .035, vec2(0, 0)); }
+    if (T > 3. && T < 11.){ tf = smoothstep(3., 4., T) * smoothstep(11., 10., T); tx = txt(uv, L0, .021, vec2(0, -.55)); }
+    if (T > 18. && T < 27.){ tf = smoothstep(18., 18.5, T) * smoothstep(27., 26., T); tx = txt(uv, L1, .044 + (T - 18.) * .0012, vec2(0, .1)); }
+    if (T > 50. && T < 58.){ tf = smoothstep(50., 51., T) * smoothstep(58., 57., T); tx = txt(uv, L2, .017, vec2(0, -.6)); }
+    if (T > 66. && T < 74.){ tf = smoothstep(66., 67., T) * smoothstep(74., 73., T); tx = max(txt(uv, L3, .021, vec2(0, -.52)), txt(uv, L8, .013, vec2(0, -.66))); }
+    if (T > 82. && T < 90.){ tf = smoothstep(82., 83., T) * smoothstep(90., 89., T); tx = txt(uv, L4, .028, vec2(0, 0)); }
     if (T > 97.5 && T < 120.){
         float hw = float(N5) * 3. * .022;
         tf = 1.; tx = txt(uv, L5, .022, vec2(1.9 + hw - (T - 97.5) * (2. * hw + 3.8) / 22.5, -.62));
@@ -676,8 +735,8 @@ void main(){
         tf = smoothstep(0., .1, f) * smoothstep(1., .7, f);
         tx = txt(uv, O11 + 6 - int(T - 130.), 1, .09 - f * .02, vec2(0));
     }
-    if (T > 163.5 && T < 168.){ tf = smoothstep(163.5, 164.5, T) * smoothstep(168., 167., T); tx = txt(uv, L10, .022, vec2(0, -.6)); }
-    if (T > 168.5 && T < 174.5){ tf = smoothstep(168.5, 169.5, T) * smoothstep(174.5, 173.5, T); tx = txt(uv, L1, .05, vec2(0, .42)); tx = max(tx, txt(uv, L7, .016, vec2(0, .2))); }
+    if (T > 163.5 && T < 168.){ tf = smoothstep(163.5, 164.5, T) * smoothstep(168., 167., T); tx = txt(uv, L10, .018, vec2(0, -.6)); }
+    if (T > 168.5 && T < 174.5){ tf = smoothstep(168.5, 169.5, T) * smoothstep(174.5, 173.5, T); tx = txt(uv, L1, .042, vec2(0, .42)); tx = max(tx, txt(uv, L7, .016, vec2(0, .2))); }
     float fl = .85 + .15 * h1(floor(T * 30.));
     // backing plate: dark halo at night, white halo in the white scene
     col = mix(col, vec3(WH), min(tx.y * .3, .85) * tf);
