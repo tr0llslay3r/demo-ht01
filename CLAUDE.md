@@ -12,6 +12,7 @@ HIGHTOWER: a 176-second 64k demoscene intro for Linux x86-64. The CPU side is ha
 make                 # build hightower (stripped ELF) + hightower.packed (xz dropper)
 make clean
 make wav             # ./hightower -o -> hightower.wav (soundtrack only, no GL needed)
+make video           # ./hightower -v -> hightower.mp4, offline 1080p60 render piped into ffmpeg
 make shot            # build/shot: headless EGL frame grabber, renders both passes like the intro
 tools/sheet.sh 4 20 36 52 68 84 100 124   # render up to 8 times (seconds) -> build/shots/sheet.png (needs ffmpeg, make shot first)
 
@@ -45,6 +46,7 @@ The built binaries `hightower`, `hightower.packed` and `preview.png` are committ
 - `.bss`: synth state and runtime globals.
 - The launch rumble in `synth` is keyed to the sample index `LAUNCH` (138 s), not to `bartab`. It matches the rocket liftoff in shader scene `S == 7` (`LT > 2`).
 - `on_step`: triggers instruments on each 16th step. `synth`: renders the whole track into `musbuf` (stereo float) before the show starts. `softclip`: tanh approximation.
+- `-v` (`.Lvideo` in `main`): writes the wav, opens a hidden 1920x1080 window, sets `vmode` so `draw` renders the post pass into the offscreen `ofbo` at a fixed 1080p and skips the swap, then reads every frame at t = n/60 with `glReadPixels` and `popen`s it into ffmpeg (`ffcmd`). Headless test: `SDL_VIDEODRIVER=offscreen ./hightower -v` (with `FEND` lowered in a scratch copy of the .s for a short run).
 - `main`: parses args, sets PRIME offload env vars (only when the NVIDIA EGL vendor json exists and nothing is set yet), sets up SDL/GL, compiles both shaders with `mkprog`, then runs the loop. `draw` has two passes. First, the scene goes into an RGBA16F texture capped at `maxh` (1080, or 540 with `-l`). Then the texture's mipmaps are generated, and `post.frag` scales it up to the window, adding FXAA, bloom from the mip chain, chromatic aberration, letterbox and film grain. The scene's output alpha is the bloom mask: the white breakdown and the light-filled transitions (`tw` window light at 120 s, `tz` sun glare at 160 s) set it near 0 so they do not blow out.
 
 Scene changes after 112 s are transitions, not cuts: they live in the colour section after the scene render (`tw`, `tz`, fades) plus camera blends at the end of the outgoing scene (the window dive in `S == 6`, the rocket follow in `S == 7`). Windows on the tower and the city are antialiased in the shader: edges are softened by the pixel footprint `pw = t * 1.25 / U.z`, and when a window gets smaller than a pixel it fades to its average glow. Tower windows pick their face by the normal in the tower's local frame (`TA` is the twist angle that `tower()` stores), and the 45° chamfers get none. Stars and craters use the sine-free `hq` hash: the `sin`-based `h2` shows diagonal line patterns when sampled on a dense grid.

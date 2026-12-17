@@ -34,7 +34,11 @@ shot: tools/shot.c
 wav: hightower
 	./hightower -o
 
-clean:
-	rm -f build/*.o build/*.glsl build/payload.xz build/stub hightower hightower.packed hightower.wav
+# render the whole intro offline to hightower.mp4 (1080p60, needs ffmpeg)
+video: hightower
+	./hightower -v
 
-.PHONY: all clean wav shot
+clean:
+	rm -f build/*.o build/*.glsl build/payload.xz build/stub hightower hightower.packed hightower.wav hightower.mp4
+
+.PHONY: all clean wav video shot

@@ -10,6 +10,7 @@
 #          ./hightower -w     windowed (1280x720)
 #          ./hightower -l     fullscreen, low internal resolution (540p)
 #          ./hightower -o     render soundtrack to hightower.wav and exit
+#          ./hightower -v     render the whole intro to hightower.mp4 (1080p60, needs ffmpeg)
 # ============================================================================
 
         .intel_syntax noprefix
@@ -110,6 +111,7 @@ FM3:      .float -3.0
 F27:      .float 27.0
 F9:       .float 9.0
 FEND:     .float 176.0
+FINV60:   .float 0.016666668
 FINVFADE: .float 5.669448e-6            # 1/FADELEN
 FMASTER:  .float 0.85
 # kick
@@ -211,6 +213,12 @@ nvjson:   .asciz "/usr/share/glvnd/egl_vendor.d/10_nvidia.json"
 uname:    .asciz "U"
 msg_gen:  .asciz "hightower :: synthesizing soundtrack..."
 msg_wav:  .asciz "wrote hightower.wav"
+msg_vid0: .asciz "hightower :: rendering 1080p60 video through ffmpeg..."
+msg_vid:  .asciz "wrote hightower.mp4"
+ffcmd:    .ascii "ffmpeg -loglevel error -stats -y -f rawvideo -pix_fmt rgb24 -s 1920x1080 -r 60 -i - "
+          .ascii "-i hightower.wav -vf vflip -c:v libx264 -preset slow -crf 16 -x264-params aq-mode=3 -pix_fmt yuv420p "
+          .asciz "-c:a aac -b:a 320k -shortest hightower.mp4"
+wmode:    .asciz "w"
 wavname:  .asciz "hightower.wav"
 wbmode:   .asciz "wb"
 
@@ -297,6 +305,9 @@ prog:   .skip 4
 pprog:  .skip 4
 fbo:    .skip 4
 tex:    .skip 4
+ofbo:   .skip 4                         # post pass target: 0 = window, else video
+orbo:   .skip 4
+vmode:  .skip 4
 iw:     .skip 4
 ih:     .skip 4
 allocw: .skip 4
@@ -784,8 +795,10 @@ main:
         call    synth
 
         cmp     bl, 'o'
+        je      2f
+        cmp     bl, 'v'                         # -v: wav first, ffmpeg muxes it
         jne     .Lplay
-        lea     rdi, [rip+wavname]
+2:      lea     rdi, [rip+wavname]
         lea     rsi, [rip+wbmode]
         call    fopen
         mov     r12, rax
@@ -803,6 +816,8 @@ main:
         call    fclose
         lea     rdi, [rip+msg_wav]
         call    puts
+        cmp     bl, 'o'
+        jne     .Lplay
         xor     eax, eax
         jmp     .Lexit
 
@@ -842,6 +857,11 @@ main:
         cmp     bl, 'w'
         jne     1f
         mov     r9d, 0x22                       # OPENGL | RESIZABLE
+1:      cmp     bl, 'v'
+        jne     1f
+        mov     ecx, 1920
+        mov     r8d, 1080
+        mov     r9d, 0x0A                       # OPENGL | HIDDEN
 1:      call    SDL_CreateWindow
         test    rax, rax
         jz      .Lsdlerr
@@ -879,6 +899,8 @@ main:
 
         # warm-up frame so the driver finishes compiling before music starts
         call    draw_black
+        cmp     bl, 'v'
+        je      .Lvideo
 
         # ---- audio
         xor     edi, edi
@@ -925,6 +947,72 @@ main:
         jae     .Lquit
         call    draw
         jmp     .Lframe
+
+# ---- -v: render every frame at t = n/60 into an offscreen 1080p target and
+#      pipe the raw pixels to ffmpeg, which muxes them with hightower.wav
+.Lvideo:
+        lea     rdi, [rip+msg_vid0]
+        call    puts
+        mov     edi, 1
+        lea     rsi, [rip+ofbo]
+        call    glGenFramebuffers
+        mov     edi, 1
+        lea     rsi, [rip+orbo]
+        call    glGenRenderbuffers
+        mov     edi, 0x8D41                     # GL_RENDERBUFFER
+        mov     esi, [rip+orbo]
+        call    glBindRenderbuffer
+        mov     edi, 0x8D41
+        mov     esi, 0x8058                     # GL_RGBA8
+        mov     edx, 1920
+        mov     ecx, 1080
+        call    glRenderbufferStorage
+        mov     edi, 0x8D40                     # GL_FRAMEBUFFER
+        mov     esi, [rip+ofbo]
+        call    glBindFramebuffer
+        mov     edi, 0x8D40
+        mov     esi, 0x8CE0                     # GL_COLOR_ATTACHMENT0
+        mov     edx, 0x8D41
+        mov     ecx, [rip+orbo]
+        call    glFramebufferRenderbuffer
+        mov     dword ptr [rip+vmode], 1
+        mov     edi, 1920*1080*3
+        call    malloc
+        mov     r12, rax
+        lea     rdi, [rip+ffcmd]
+        lea     rsi, [rip+wmode]
+        call    popen
+        test    rax, rax
+        jz      .Lsdlerr
+        mov     r13, rax
+        xor     r14d, r14d                      # frame number
+.Lvframe:
+        cvtsi2ss xmm0, r14d
+        mulss   xmm0, [rip+FINV60]
+        comiss  xmm0, [rip+FEND]
+        jae     .Lvdone
+        call    draw                            # leaves the video target bound
+        mov     [rsp], r12                      # 7th argument: pixel buffer
+        xor     edi, edi
+        xor     esi, esi
+        mov     edx, 1920
+        mov     ecx, 1080
+        mov     r8d, 0x1907                     # GL_RGB
+        mov     r9d, 0x1401                     # GL_UNSIGNED_BYTE
+        call    glReadPixels
+        mov     rdi, r12
+        mov     esi, 1
+        mov     edx, 1920*1080*3
+        mov     rcx, r13
+        call    fwrite
+        inc     r14d
+        jmp     .Lvframe
+.Lvdone:
+        mov     rdi, r13
+        call    pclose
+        lea     rdi, [rip+msg_vid]
+        call    puts
+        jmp     .Lquit
 
 .Lsdlerr:
         call    SDL_GetError
@@ -1003,7 +1091,11 @@ draw:
         lea     rsi, [rip+ww]
         lea     rdx, [rip+wh]
         call    SDL_GL_GetDrawableSize
-        mov     ecx, [rip+wh]
+        cmp     dword ptr [rip+vmode], 0
+        je      1f
+        mov     dword ptr [rip+ww], 1920
+        mov     dword ptr [rip+wh], 1080
+1:      mov     ecx, [rip+wh]
         test    ecx, ecx
         jz      .Ldone                          # minimized
         mov     eax, [rip+maxh]
@@ -1081,7 +1173,7 @@ draw:
         call    glRecti
         # pass 2: mipmaps for the bloom, then post-process up to the window
         mov     edi, 0x8D40
-        xor     esi, esi
+        mov     esi, [rip+ofbo]                 # 0, or the video target
         call    glBindFramebuffer
         mov     edi, 0x0DE1
         mov     esi, [rip+tex]
@@ -1106,6 +1198,8 @@ draw:
         mov     edx, 1
         mov     ecx, 1
         call    glRecti
+        cmp     dword ptr [rip+vmode], 0
+        jne     .Ldone
         mov     rdi, [rip+win]
         call    SDL_GL_SwapWindow
 .Ldone:

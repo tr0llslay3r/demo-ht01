@@ -31,6 +31,7 @@ Both are well under 64 KB.
 ./hightower -w       # windowed 1280x720 (resizable)
 ./hightower -l       # fullscreen, low internal resolution (540p) for weak GPUs
 ./hightower -o       # write the soundtrack to hightower.wav and exit
+./hightower -v       # render the whole intro to hightower.mp4: 1080p60, H.264 + AAC (needs ffmpeg)
 ./hightower.packed   # same thing, packed
 ```
 
