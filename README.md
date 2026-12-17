@@ -10,7 +10,9 @@
                    H  I  G  H  T  O  W  E  R
 ```
 
-![Contact sheet: the neon tower, the drop, the window dive, the launch, orbit and the moon](preview.png)
+**▶ [Watch the video on YouTube](https://youtu.be/sS3746y8fts)** (1080p60, rendered by the intro itself with `./ht-01 -v`)
+
+[![Contact sheet: the neon tower, the drop, the window dive, the launch, orbit and the moon. Click to watch on YouTube](preview.png)](https://youtu.be/sS3746y8fts)
 
 A 176-second intro in the spirit of the old Farbrausch productions: a glowing
 skyscraper in a night city, light rings, a sterile white breakdown, a build-up and
