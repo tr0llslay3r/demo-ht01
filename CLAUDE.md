@@ -1,0 +1,46 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+HIGHTOWER: a 128-second 64k demoscene intro for Linux x86-64. The CPU side is hand-written GNU `as` (intel syntax) assembly using SDL2 + OpenGL. The visuals come from a single sphere-traced GLSL 1.30 fragment shader. The size budget is the main constraint: the plain ELF is about 25 KB and the packed dropper about 8 KB, and both must stay well under 64 KB. Check sizes after changes (`make` prints them with `ls -l`).
+
+## Commands
+
+```sh
+make                 # build hightower (stripped ELF) + hightower.packed (xz dropper)
+make clean
+make wav             # ./hightower -o -> hightower.wav (soundtrack only, no GL needed)
+make shot            # build/shot: headless EGL frame grabber for testing the shader
+tools/sheet.sh 4 20 36 52 68 84 100 124   # render up to 8 times (seconds) -> build/shots/sheet.png (needs ffmpeg, make shot first)
+
+./hightower -w       # windowed 1280x720; -l = 540p internal res; ESC quits
+```
+
+Dependencies: GNU as, gcc (linker only), python3, xz, SDL2, libGL (EGL + ffmpeg for the shot tools).
+
+There are no tests. Check shader changes visually with `build/shot build/shader.glsl W H prefix t1 t2 ...` (it prints the GL compile log on failure and writes PPMs) or with `tools/sheet.sh`. Check audio changes with `make wav`.
+
+The built binaries `hightower`, `hightower.packed` and `preview.png` are committed. Rebuild them and commit them along with source changes (`preview.png` comes from `tools/sheet.sh`).
+
+## Build pipeline (it spans several files)
+
+1. `tools/genfont.py` -> `build/text.glsl`: the 5x5 font bitmap `F[]`, the text string glyph indices `X[]`, and `#define Ln offset,len` for each line in `LINES`. **The shader refers to text by line index (`L0`..`L7`)**, so if you reorder or insert lines, update the shader's uses.
+2. `tools/minify.py` concatenates `src/header.glsl` (`#version 130`), `build/text.glsl` and `src/tower.frag` into `build/shader.glsl`. It strips comments and whitespace and keeps preprocessor lines. It is regex-based, not a parser, so avoid constructs that it could break.
+3. `src/hightower.s` pulls in the minified shader with `.incbin "build/shader.glsl"` (path relative to the repo root, so run `as` from the root).
+4. It is linked with `gcc -no-pie ... -s`, then `tools/pack.sh` prepends a `sed|xzcat` shell stub to an lzma payload.
+
+## Architecture
+
+**CPU ↔ GPU contract**: the only interface is one `uniform vec4 U = (time, width, height, 0)`. The shader derives everything else from time. The scene index is `S = int(T/16)` (16 s = 8 bars at 120 BPM), with an overridden split after 112 s, and each `S` branch in `main()` sets the camera and globals (`TW` twist, `RON` rings, `WH` white breakdown, `LIT` window lighting, `CH`, `K` kick pulse). The kick envelope in the shader is computed from time to match the synth's bar flags. **Timing changes must be made in both `src/tower.frag` and the `bartab` song data in `src/hightower.s`**. See the timeline table in README.md.
+
+**`src/hightower.s` layout**:
+- `.set` constants at the top: SR 44100, `STEP` = samples per 16th note, `NSTEPS` = 1024 (64 bars), `NSAMP`, delay length/mask. These depend on each other; recompute `NSAMP = NSTEPS*STEP` if you change one.
+- Macros for the DSP primitives (phase wrap, parabolic sine, saw, LCG noise in `r15d`, one-pole LP). No libm.
+- `.rodata`: instrument constants, then song data: `bartab` (per-bar instrument bit flags: 1 pad, 2 arp, 4 kick, 8 bass, 0x10 hats, 0x20 snare, 0x40 lead, 0x80 snare roll), `chords`, `bassn`, `arpseq`, `lead` (0 = hold, 255 = off), the WAV header, and the shader blob.
+- `.bss`: synth state and runtime globals.
+- `on_step`: triggers instruments on each 16th step. `synth`: renders the whole track into `musbuf` (stereo float) before the show starts. `softclip`: tanh approximation.
+- `main`: parses args, sets PRIME offload env vars (only when the NVIDIA EGL vendor json exists and nothing is set yet), sets up SDL/GL, compiles the shader, then runs the loop. `draw` renders into an FBO capped at `maxh` (1080, or 540 with `-l`) and blits it scaled up to the window.
+
+Register/clobber conventions are documented in comments above each macro and routine. Keep them intact, because the synth loop relies on xmm registers and `r15d` surviving across calls.

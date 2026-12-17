@@ -5,7 +5,7 @@ uniform vec4 U;
 float T, K, LT, TW, SP, LIT, CH, RON, WH;
 int S;
 vec3 G, TQ;
-float M;
+float M, TD;
 
 const float H = 48.;
 
@@ -71,11 +71,16 @@ float city(vec3 p){
     float h = h2(id);
     float hh = (2. + h * h * 12.) * CH;
     float d = bx(vec3(l.x, p.y - hh * .5, l.y), vec3(2.5 + h, hh * .5, 2.5 + h * .8));
-    return max(d, 24. - length(p.xz));
+    // only this cell's box is evaluated: never step further than the nearest
+    // possible neighbour box (>= 1.5 past the cell border, or below the tallest
+    // roof), else rays tunnel into taller neighbours and roofs smear
+    float nb = max(min(5. - abs(l.x), 5. - abs(l.y)) + 1.5, p.y - 14. * CH);
+    return max(min(d, nb), 24. - length(p.xz));
 }
 
 float map(vec3 p){
     float t = tower(p), c = city(p), g = p.y;
+    TD = t;
     float d = t; M = 1.;
     if (c < d){ d = c; M = 2.; }
     if (g < d){ d = g; M = 3.; }
@@ -119,7 +124,9 @@ float march(vec3 ro, vec3 rd, int n){
         vec3 p = ro + rd * t;
         float d = map(p);
         float r = rings(p);
-        float st = min(d * .6, max(r * .5, .1));
+        // slow down near the rings only while they glow
+        // the twisted tower needs small steps, city and ground are exact bounds
+        float st = min(min(d * .9, TD * .6), RON > 0. ? max(r * .5, .1) : 1e3);
         G += vec3(.3, .7, 1.) * RON * exp(-r * 6.) * st * (1.5 + K * 3.);
         float bd = length(p - vec3(0, H + 15., 0));
         G += vec3(1., .25, .1) * exp(-bd * 2.) * st * (2. + 6. * step(.5, fract(T)));
@@ -209,9 +216,12 @@ void main(){
         ta = vec3(0, H + 3., 0);
         RON = 1.;
     } else if (S == 4){
-        float a = LT * .08 + 2.;
-        ro = vec3(sin(a) * 52., 14. + LT * 1.5, cos(a) * 52.);
+        // low glide through the white city, pushing in on the tower
+        float a = LT * .16 + 2.;
+        float r = 60. - LT * 1.6;
+        ro = vec3(sin(a) * r, 9. + LT * 1.4, cos(a) * r);
         ta = vec3(0, 20. + LT, 0);
+        roll = sin(LT * .4) * .06;
         WH = 1.; TW = .04 * sin(LT * .3); CH = .6;
     } else if (S == 5){
         float a = LT * .2 + 4.;
