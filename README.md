@@ -78,10 +78,10 @@ make shot       # optional: headless EGL frame grabber for testing the shaders (
 | 48–64  | 24–31 | top of the tower, beacon                | + supersaw lead        |
 | 64–80  | 32–39 | white sterile breakdown                 | pad + arp              |
 | 80–96  | 40–47 | build-up: the tower segments twist      | snare roll             |
-| 96–120 | 48–59 | drop: fly-in over the city, greetings   | everything             |
+| 96–120 | 48–59 | drop: fly-in over the city, greetings, then a dive in through a lit window | everything |
 | 120–136| 60–67 | inside the tower: fractal machine room, the core charges, countdown, whiteout | kick, bass, hats, arp; + snare |
-| 136–144| 68–71 | pull-back, the crown launches as a rocket | pad + arp, launch rumble |
+| 136–144| 68–71 | pull-back, the crown launches as a rocket, the camera follows it into the night | pad + arp, launch rumble |
 | 144–152| 72–75 | orbit: night-side planet, city lights, aurora, the rocket heads for the horizon | pad, then arp |
-| 152–160| 76–79 | sunrise over the limb | + lead |
+| 152–160| 76–79 | sunrise over the limb, the sun's glare whites out into the moon | + lead |
 | 160–168| 80–83 | the moon: the crown lands on its engine, dust ring, earthrise | lead, then the drop beat |
 | 168–176| 84–87 | title over the moon, fade | pad + lead, fade |

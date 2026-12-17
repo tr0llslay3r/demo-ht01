@@ -13,6 +13,8 @@ const float H = 48.;
 mat2 R(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 float h1(float n){ return fract(sin(n * 91.7) * 43758.5453); }
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// sine-free 2D hash: no diagonal line patterns, used for stars and craters
+float hq(vec2 p){ vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float bx(vec3 p, vec3 b){ vec3 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.); }
 
 // ---------------------------------------------------------------- text
@@ -66,8 +68,9 @@ float pg(vec3 ro, vec3 rd, vec3 q, float k){
 }
 
 vec3 stars(vec3 rd){
-    vec2 sc = vec2(atan(rd.z, rd.x), asin(rd.y)) * 380.;
-    float st = step(.996, h2(floor(sc))) * h2(floor(sc) + 7.);
+    vec2 sc = vec2(atan(rd.z, rd.x), asin(rd.y)) * 300., ci = floor(sc);
+    vec2 sp = vec2(hq(ci + 11.), hq(ci + 37.)) * .7 + .15;
+    float st = step(.9975, hq(ci)) * pow(hq(ci + 5.), 2.) * smoothstep(.35, .05, length(fract(sc) - sp)) * 1.6;
     float mw = fb(rd * 4.) * exp(-abs(dot(rd, normalize(vec3(.5, .8, .3)))) * 5.);
     return vec3(st) * .9 + vec3(.35, .3, .6) * mw * mw * .25;
 }
@@ -213,19 +216,23 @@ vec3 LP;            // where the crown touches down
 vec2 RO;            // camera ground position: small craters fade out with distance
 float ML;           // distance to the lander from the last mm() call
 
-float crat(vec2 p){
+// one crater in some of the cells, placed anywhere it still fits inside its cell
+float crat(vec2 p, float fill){
     vec2 id = floor(p), f = fract(p) - .5;
-    vec2 o = (vec2(h2(id), h2(id + 3.1)) - .5) * .25;
-    float r = .12 + .2 * h2(id + 7.7);
+    if (hq(id) > fill) return 0.;
+    vec2 o = (vec2(hq(id + 17.3), hq(id + 41.9)) - .5) * .5;
+    float r = min(.1 + .24 * hq(id + 7.7), (.5 - max(abs(o.x), abs(o.y))) / 1.4);
     float d = length(f - o) / r;
-    return r * (d < 1. ? mix(-.5, .15, d * d) : .15 * exp(-(d - 1.) * 5.));
+    return r * (d < 1. ? mix(-.5, .15, d * d) : .15 * exp(-(d - 1.) * 6.));
 }
 
 float mh(vec2 p){
     // detail smaller than a pixel only shimmers: fade the small craters out with distance
     float dc = length(p - RO);
-    return crat(p * .1) * 10. + crat(p * .37 + 3.) * 2.7 * clamp(2. - dc * .022, 0., 1.)
-         + crat(p * 1.3 + 7.) * .77 * clamp(1.5 - dc * .06, 0., 1.);
+    // every layer on its own rotated grid, so no crater rows line up
+    return crat(R(.4) * p * .1, .8) * 10.
+         + crat(R(1.3) * p * .37 + 3., .5) * 2.7 * clamp(2. - dc * .022, 0., 1.)
+         + crat(R(2.3) * p * 1.1 + 7., .35) * .91 * clamp(1.5 - dc * .06, 0., 1.);
 }
 
 float sgd(vec3 p, vec3 a, vec3 b){
@@ -402,7 +409,7 @@ float rings(vec3 p){
 vec3 sky(vec3 rd){
     vec3 c = mix(vec3(.002, .003, .01), vec3(.02, .035, .08), pow(1. - max(rd.y, 0.), 8.));
     vec2 s = floor(rd.xz / (rd.y + 1.2) * 300.);
-    c += step(.997, h2(s)) * .8 * max(rd.y, 0.);
+    c += step(.9985, hq(s)) * hq(s + 9.) * .9 * max(rd.y, 0.);
     return mix(c, vec3(.92, .93, .95) - rd.y * .15, WH);
 }
 
@@ -536,11 +543,26 @@ void main(){
         ta = vec3(sin(a * 3.) * 6., 30. + LT * .6, 0);
         CH = 2.4; RON = 1.; TW = .015 * sin(T * .7);
         roll = sin(LT * .35) * .3;
+        // the last two seconds: dive at the tower and in through a window
+        // aim at the centre of one window on the twisted facade that faces us
+        // when the dive starts (fixed, so the target never jumps)
+        float k = smoothstep(21.4, 23.9, LT);
+        k *= k;
+        float yw = 34.5, wf = 3. * (1. - yw / H * .4), ang = yw * TW;
+        float a0 = 21.4 * .13 - 1.4;
+        vec2 lc = vec2(sin(a0), cos(a0)) * R(ang);
+        vec2 lf = abs(lc.x) > abs(lc.y) ? vec2(sign(lc.x), 0) : vec2(0, sign(lc.y));
+        vec2 lt = vec2(-lf.y, lf.x) * .25;
+        vec2 wp = R(ang) * (lf * (wf + .35) + lt), wt = R(ang) * (lf * wf + lt);
+        ro = mix(ro, vec3(wp.x, yw, wp.y), k);
+        ta = mix(ta, vec3(wt.x, yw, wt.y), k);
+        roll *= 1. - k;
         LT = mod(LT, 8.);
     } else if (S == 7){
         // the crown ignites and lifts off: reach for the sky
         ro = vec3(0., 22. + LT * 6., 40. + LT * 24.);
         ta = vec3(0, 26. + LT * 2.5, 0);
+        ta.y = mix(ta.y, H + 4.5 * max(LT - 2., 0.) * max(LT - 2., 0.), smoothstep(4.5, 7.5, LT));
         RON = 1. - LT / 8.;
         float lo = max(LT - 2., 0.);
         LF = 4.5 * lo * lo;
@@ -610,7 +632,18 @@ void main(){
     }
 
     // flashes on section starts
-    if (S == 1 || S == 2 || S == 3 || S == 6 || S == 8 || S == 9) col += exp(-LT * 2.5) * .8;
+    if (S == 1 || S == 2 || S == 3 || S == 6) col += exp(-LT * 2.5) * .8;
+    // transitions: window light into the machine room, night sky into orbit,
+    // sun glare into the moon
+    vec3 wl = vec3(1.1, .62, .3);
+    float tw = S == 6 ? smoothstep(119.65, 120., T) : S == 9 ? exp(-LT * 3.) : 0.;
+    col = mix(col, wl, tw);
+    if (S == 7) col *= 1. - smoothstep(6.4, 8., LT);
+    if (S == 8){
+        col *= smoothstep(0., 1.8, LT);
+    }
+    float tz = S == 8 ? pow(smoothstep(14.7, 16., LT), 2.) : S == 10 ? exp(-LT * 2.2) * step(LT, 2.) : 0.;
+    col = mix(col, vec3(2.2, 1.6, 1.), tz);
     if (S == 9) col += vec3(.7, .85, 1.) * pow(smoothstep(13.5, 16., LT), 2.) * 3.;
     if (S == 10 && LT > 2.) col += vec3(.9, .85, .8) * exp(-(LT - 2.) * 4.) * .5;
     if (S == 7 && LT > 2.) col += vec3(1., .8, .6) * exp(-(LT - 2.) * 3.) * .7;
@@ -656,5 +689,5 @@ void main(){
     col *= 1. - .35 * dot(uv * .5, uv * .5);
     col *= smoothstep(0., 2., T) * smoothstep(176., 174., T);
     // alpha tells the post pass how much may bloom: not the white breakdown
-    gl_FragColor = vec4(col, 1. - WH * .95);
+    gl_FragColor = vec4(col, (1. - WH * .95) * (1. - max(tw, tz) * .9));
 }
