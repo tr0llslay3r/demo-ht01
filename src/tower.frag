@@ -1,4 +1,4 @@
-// hightower :: fragment shader
+// ht-01 :: fragment shader
 // U = (time, width, height, 0)
 uniform vec4 U;
 

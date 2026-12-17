@@ -6,11 +6,11 @@
 #  - realtime-precalculated softsynth: kick, snare, hats, bass, pad, arp, lead,
 #    ping-pong delay, sidechain pumping, all generated sample by sample below
 #
-#  usage:  ./hightower        fullscreen
-#          ./hightower -w     windowed (1280x720)
-#          ./hightower -l     fullscreen, low internal resolution (540p)
-#          ./hightower -o     render soundtrack to hightower.wav and exit
-#          ./hightower -v     render the whole intro to hightower.mp4 (1080p60, needs ffmpeg)
+#  usage:  ./ht-01        fullscreen
+#          ./ht-01 -w     windowed (1280x720)
+#          ./ht-01 -l     fullscreen, low internal resolution (540p)
+#          ./ht-01 -o     render soundtrack to ht-01.wav and exit
+#          ./ht-01 -v     render the whole intro to ht-01.mp4 (1080p60, needs ffmpeg)
 # ============================================================================
 
         .intel_syntax noprefix
@@ -200,7 +200,7 @@ lead:   .byte 76,0,0,81, 0,0,84,0, 83,0,81,0, 76,0,0,0
         .byte 76,0,0,79, 0,0,84,0, 0,0,86,0, 88,0,0,0
         .byte 86,0,0,83, 0,0,79,0, 0,0,0,0, 255,0,0,0
 
-title:    .asciz "hightower"
+title:    .asciz "HIGHTOWER :: ht-01"
 # ask for the discrete NVIDIA GPU on hybrid laptops (same as prime-run),
 # never overriding what the user already set
 env1n:    .asciz "__NV_PRIME_RENDER_OFFLOAD"
@@ -211,15 +211,15 @@ env3n:    .asciz "__VK_LAYER_NV_optimus"
 env3v:    .asciz "NVIDIA_only"
 nvjson:   .asciz "/usr/share/glvnd/egl_vendor.d/10_nvidia.json"
 uname:    .asciz "U"
-msg_gen:  .asciz "hightower :: synthesizing soundtrack..."
-msg_wav:  .asciz "wrote hightower.wav"
-msg_vid0: .asciz "hightower :: rendering 1080p60 video through ffmpeg..."
-msg_vid:  .asciz "wrote hightower.mp4"
+msg_gen:  .asciz "ht-01 :: synthesizing soundtrack..."
+msg_wav:  .asciz "wrote ht-01.wav"
+msg_vid0: .asciz "ht-01 :: rendering 1080p60 video through ffmpeg..."
+msg_vid:  .asciz "wrote ht-01.mp4"
 ffcmd:    .ascii "ffmpeg -loglevel error -stats -y -f rawvideo -pix_fmt rgb24 -s 1920x1080 -r 60 -i - "
-          .ascii "-i hightower.wav -vf vflip -c:v libx264 -preset slow -crf 16 -x264-params aq-mode=3 -pix_fmt yuv420p "
-          .asciz "-c:a aac -b:a 320k -shortest hightower.mp4"
+          .ascii "-i ht-01.wav -vf vflip -c:v libx264 -preset slow -crf 16 -x264-params aq-mode=3 -pix_fmt yuv420p "
+          .asciz "-c:a aac -b:a 320k -shortest ht-01.mp4"
 wmode:    .asciz "w"
-wavname:  .asciz "hightower.wav"
+wavname:  .asciz "ht-01.wav"
 wbmode:   .asciz "wb"
 
 wavhdr: .ascii "RIFF"
@@ -949,7 +949,7 @@ main:
         jmp     .Lframe
 
 # ---- -v: render every frame at t = n/60 into an offscreen 1080p target and
-#      pipe the raw pixels to ffmpeg, which muxes them with hightower.wav
+#      pipe the raw pixels to ffmpeg, which muxes them with ht-01.wav
 .Lvideo:
         lea     rdi, [rip+msg_vid0]
         call    puts

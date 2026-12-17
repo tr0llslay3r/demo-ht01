@@ -1,4 +1,4 @@
-// hightower :: post pass
+// ht-01 :: post pass
 // B = the rendered frame (mipmapped), U = (time, window width, window height, 0)
 uniform sampler2D B;
 uniform vec4 U;

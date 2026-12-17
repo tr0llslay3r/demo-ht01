@@ -1,38 +1,43 @@
-# HIGHTOWER — a 64k intro for Linux
+# HT-01: HIGHTOWER, a 64k intro for Linux
 
 ```
-   ██╗  ██╗██╗ ██████╗ ██╗  ██╗████████╗ ██████╗ ██╗    ██╗███████╗██████╗
-   ██║  ██║██║██╔════╝ ██║  ██║╚══██╔══╝██╔═══██╗██║    ██║██╔════╝██╔══██╗
-   ███████║██║██║  ███╗███████║   ██║   ██║   ██║██║ █╗ ██║█████╗  ██████╔╝
-   ██╔══██║██║██║   ██║██╔══██║   ██║   ██║   ██║██║███╗██║██╔══╝  ██╔══██╗
-   ██║  ██║██║╚██████╔╝██║  ██║   ██║   ╚██████╔╝╚███╔███╔╝███████╗██║  ██║
-   ╚═╝  ╚═╝╚═╝ ╚═════╝ ╚═╝  ╚═╝   ╚═╝    ╚═════╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═╝
-                                 ht-01
+   ##      ##  ##########                ######        ##
+   ##      ##      ##                  ##    ####    ####
+   ##########      ##        ######    ##  ##  ##      ##
+   ##      ##      ##                  ####    ##      ##
+   ##      ##      ##                    ######      ######
+
+                   H  I  G  H  T  O  W  E  R
 ```
+
+![Contact sheet: the neon tower, the drop, the window dive, the launch, orbit and the moon](preview.png)
 
 A 176-second intro in the spirit of the old Farbrausch productions: a glowing
 skyscraper in a night city, light rings, a sterile white breakdown, a build-up and
-a drop. Written in x86-64 assembly.
+a drop. Then the camera dives in through a window into the fractal machine room
+inside the tower, the crown of the tower launches as a rocket, reaches orbit for a
+sunrise over the planet and lands on the moon. Written in x86-64 assembly and GLSL,
+no samples, no textures.
 
 Everything here (the assembly, the softsynth and the music, the raymarcher, the font
 and this README) was written by Claude Opus 5.5, an AI model made by Anthropic.
 
-| file               | size     |
-|--------------------|----------|
-| `hightower`        | ~44 KB (plain ELF) |
-| `hightower.packed` | ~14 KB (self-extracting lzma dropper) |
+| file           | size                                   |
+|----------------|----------------------------------------|
+| `ht-01`        | ~44 KB (plain ELF)                     |
+| `ht-01.packed` | ~14 KB (self-extracting lzma dropper)  |
 
 Both are well under 64 KB.
 
 ## Running it
 
 ```sh
-./hightower          # fullscreen
-./hightower -w       # windowed 1280x720 (resizable)
-./hightower -l       # fullscreen, low internal resolution (540p) for weak GPUs
-./hightower -o       # write the soundtrack to hightower.wav and exit
-./hightower -v       # render the whole intro to hightower.mp4: 1080p60, H.264 + AAC (needs ffmpeg)
-./hightower.packed   # same thing, packed
+./ht-01          # fullscreen
+./ht-01 -w       # windowed 1280x720 (resizable)
+./ht-01 -l       # fullscreen, low internal resolution (540p) for weak GPUs
+./ht-01 -o       # write the soundtrack to ht-01.wav and exit
+./ht-01 -v       # render the whole intro to ht-01.mp4: 1080p60, H.264 + AAC (needs ffmpeg)
+./ht-01.packed   # same thing, packed
 ```
 
 ESC quits. You need SDL2 and OpenGL with GLSL 1.30.
@@ -50,7 +55,7 @@ make shot       # optional: headless EGL frame grabber for testing the shaders (
 
 ## How it works
 
-* **`src/hightower.s`**: everything that runs on the CPU, in GNU `as` intel syntax:
+* **`src/ht-01.s`**: everything that runs on the CPU, in GNU `as` intel syntax:
   * SDL2 window and GL context, fragment shader compile/link, main loop, timing
   * **softsynth**: 120 BPM, 64 bars, rendered sample by sample before the show starts
     (about 0.2 s): sine kick with pitch sweep, noise snare and snare roll, highpassed hats,
