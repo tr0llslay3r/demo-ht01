@@ -26,11 +26,16 @@ Both are well under 64 KB.
 ```sh
 ./hightower          # fullscreen
 ./hightower -w       # windowed 1280x720 (resizable)
+./hightower -l       # fullscreen, low internal resolution (540p) for weak GPUs
 ./hightower -o       # write the soundtrack to hightower.wav and exit
 ./hightower.packed   # same thing, packed
 ```
 
 ESC quits. You need SDL2 and OpenGL with GLSL 1.30.
+
+On hybrid laptops (Intel + NVIDIA) the intro asks for the NVIDIA GPU by itself
+(`__NV_PRIME_RENDER_OFFLOAD`, the same thing `prime-run` does), unless you already
+set those variables. It renders at 1080p at most and scales up to the screen.
 
 ## Building
 

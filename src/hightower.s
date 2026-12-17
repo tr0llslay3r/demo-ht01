@@ -8,6 +8,7 @@
 #
 #  usage:  ./hightower        fullscreen
 #          ./hightower -w     windowed (1280x720)
+#          ./hightower -l     fullscreen, low internal resolution (540p)
 #          ./hightower -o     render soundtrack to hightower.wav and exit
 # ============================================================================
 
@@ -186,6 +187,15 @@ lead:   .byte 76,0,0,81, 0,0,84,0, 83,0,81,0, 76,0,0,0
         .byte 86,0,0,83, 0,0,79,0, 0,0,0,0, 255,0,0,0
 
 title:    .asciz "hightower"
+# ask for the discrete NVIDIA GPU on hybrid laptops (same as prime-run),
+# never overriding what the user already set
+env1n:    .asciz "__NV_PRIME_RENDER_OFFLOAD"
+env1v:    .asciz "1"
+env2n:    .asciz "__GLX_VENDOR_LIBRARY_NAME"
+env2v:    .asciz "nvidia"
+env3n:    .asciz "__VK_LAYER_NV_optimus"
+env3v:    .asciz "NVIDIA_only"
+nvjson:   .asciz "/usr/share/glvnd/egl_vendor.d/10_nvidia.json"
 uname:    .asciz "U"
 msg_gen:  .asciz "hightower :: synthesizing soundtrack..."
 msg_wav:  .asciz "wrote hightower.wav"
@@ -210,6 +220,7 @@ shader_src:
         .data
         .balign 8
 srcptr: .quad shader_src
+maxh:   .long 1080                      # internal render height cap
 aspec:  .long  SR                       # freq
         .short 0x8120                   # AUDIO_F32SYS
         .byte  2, 0                     # channels, silence
@@ -263,6 +274,12 @@ win:    .skip 8
 t0:     .skip 8
 pfreq:  .skip 8
 uloc:   .skip 4
+fbo:    .skip 4
+rbo:    .skip 4
+iw:     .skip 4
+ih:     .skip 4
+allocw: .skip 4
+alloch: .skip 4
 adev:   .skip 4
 ww:     .skip 4
 wh:     .skip 4
@@ -744,7 +761,27 @@ main:
         jmp     .Lexit
 
 .Lplay:
-        mov     edi, 0x30                       # SDL_INIT_VIDEO | SDL_INIT_AUDIO
+        cmp     bl, 'l'                         # -l: low res (540p internal)
+        jne     1f
+        mov     dword ptr [rip+maxh], 540
+1:      lea     rdi, [rip+nvjson]               # only if the NVIDIA driver exists
+        xor     esi, esi                        # F_OK
+        call    access
+        test    eax, eax
+        jnz     1f
+        lea     rdi, [rip+env1n]
+        lea     rsi, [rip+env1v]
+        xor     edx, edx
+        call    setenv
+        lea     rdi, [rip+env2n]
+        lea     rsi, [rip+env2v]
+        xor     edx, edx
+        call    setenv
+        lea     rdi, [rip+env3n]
+        lea     rsi, [rip+env3v]
+        xor     edx, edx
+        call    setenv
+1:      mov     edi, 0x30                       # SDL_INIT_VIDEO | SDL_INIT_AUDIO
         call    SDL_Init
         mov     edi, 5                          # SDL_GL_DOUBLEBUFFER
         mov     esi, 1
@@ -811,6 +848,12 @@ main:
         lea     rsi, [rip+uname]
         call    glGetUniformLocation
         mov     [rip+uloc], eax
+        mov     edi, 1
+        lea     rsi, [rip+fbo]
+        call    glGenFramebuffers
+        mov     edi, 1
+        lea     rsi, [rip+rbo]
+        call    glGenRenderbuffers
 
         # warm-up frame so the driver finishes compiling before music starts
         call    draw_black
@@ -883,24 +926,64 @@ main:
 # draw one frame at t = 0
 draw_black:
         xorps   xmm0, xmm0
-# draw one frame at time xmm0
+# draw one frame at time xmm0: render at capped resolution into an FBO,
+# then scale up to the window with a linear blit
 draw:
         push    rbx
-        sub     rsp, 16
-        movss   [rsp], xmm0
+        sub     rsp, 48                         # 4 stack args + saved time
+        movss   [rsp+32], xmm0
         mov     rdi, [rip+win]
         lea     rsi, [rip+ww]
         lea     rdx, [rip+wh]
         call    SDL_GL_GetDrawableSize
+        mov     ecx, [rip+wh]
+        test    ecx, ecx
+        jz      .Ldone                          # minimized
+        mov     eax, [rip+maxh]
+        cmp     ecx, eax
+        cmovb   eax, ecx                        # ih = min(wh, maxh)
+        mov     [rip+ih], eax
+        imul    eax, [rip+ww]
+        xor     edx, edx
+        div     ecx                             # iw = ww * ih / wh
+        mov     [rip+iw], eax
+        cmp     eax, [rip+allocw]
+        jne     1f
+        mov     eax, [rip+ih]
+        cmp     eax, [rip+alloch]
+        je      2f
+1:      mov     eax, [rip+iw]
+        mov     [rip+allocw], eax
+        mov     eax, [rip+ih]
+        mov     [rip+alloch], eax
+        mov     edi, 0x8D41                     # GL_RENDERBUFFER
+        mov     esi, [rip+rbo]
+        call    glBindRenderbuffer
+        mov     edi, 0x8D41
+        mov     esi, 0x8058                     # GL_RGBA8
+        mov     edx, [rip+iw]
+        mov     ecx, [rip+ih]
+        call    glRenderbufferStorage
+        mov     edi, 0x8D40                     # GL_FRAMEBUFFER
+        mov     esi, [rip+fbo]
+        call    glBindFramebuffer
+        mov     edi, 0x8D40
+        mov     esi, 0x8CE0                     # GL_COLOR_ATTACHMENT0
+        mov     edx, 0x8D41
+        mov     ecx, [rip+rbo]
+        call    glFramebufferRenderbuffer
+2:      mov     edi, 0x8D40
+        mov     esi, [rip+fbo]
+        call    glBindFramebuffer
         xor     edi, edi
         xor     esi, esi
-        mov     edx, [rip+ww]
-        mov     ecx, [rip+wh]
+        mov     edx, [rip+iw]
+        mov     ecx, [rip+ih]
         call    glViewport
         mov     edi, [rip+uloc]
-        movss   xmm0, [rsp]
-        cvtsi2ss xmm1, dword ptr [rip+ww]
-        cvtsi2ss xmm2, dword ptr [rip+wh]
+        movss   xmm0, [rsp+32]
+        cvtsi2ss xmm1, dword ptr [rip+iw]
+        cvtsi2ss xmm2, dword ptr [rip+ih]
         xorps   xmm3, xmm3
         call    glUniform4f
         mov     edi, -1
@@ -908,9 +991,29 @@ draw:
         mov     edx, 1
         mov     ecx, 1
         call    glRecti
+        mov     edi, 0x8CA8                     # GL_READ_FRAMEBUFFER
+        mov     esi, [rip+fbo]
+        call    glBindFramebuffer
+        mov     edi, 0x8CA9                     # GL_DRAW_FRAMEBUFFER
+        xor     esi, esi
+        call    glBindFramebuffer
+        mov     eax, [rip+ww]
+        mov     [rsp], rax
+        mov     eax, [rip+wh]
+        mov     [rsp+8], rax
+        mov     qword ptr [rsp+16], 0x4000      # GL_COLOR_BUFFER_BIT
+        mov     qword ptr [rsp+24], 0x2601      # GL_LINEAR
+        xor     edi, edi
+        xor     esi, esi
+        mov     edx, [rip+iw]
+        mov     ecx, [rip+ih]
+        xor     r8d, r8d
+        xor     r9d, r9d
+        call    glBlitFramebuffer
         mov     rdi, [rip+win]
         call    SDL_GL_SwapWindow
-        add     rsp, 16
+.Ldone:
+        add     rsp, 48
         pop     rbx
         ret
 
