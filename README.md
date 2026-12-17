@@ -1,0 +1,70 @@
+# HIGHTOWER — a 64k intro for Linux
+
+```
+   ██╗  ██╗██╗ ██████╗ ██╗  ██╗████████╗ ██████╗ ██╗    ██╗███████╗██████╗
+   ██║  ██║██║██╔════╝ ██║  ██║╚══██╔══╝██╔═══██╗██║    ██║██╔════╝██╔══██╗
+   ███████║██║██║  ███╗███████║   ██║   ██║   ██║██║ █╗ ██║█████╗  ██████╔╝
+   ██╔══██║██║██║   ██║██╔══██║   ██║   ██║   ██║██║███╗██║██╔══╝  ██╔══██╗
+   ██║  ██║██║╚██████╔╝██║  ██║   ██║   ╚██████╔╝╚███╔███╔╝███████╗██║  ██║
+   ╚═╝  ╚═╝╚═╝ ╚═════╝ ╚═╝  ╚═╝   ╚═╝    ╚═════╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═╝
+                                 ht-01
+```
+
+A 128-second intro in the spirit of the old Farbrausch productions: a glowing
+skyscraper in a night city, light rings, a sterile white breakdown, a build-up and
+a drop. Written in x86-64 assembly.
+
+| file               | size     |
+|--------------------|----------|
+| `hightower`        | ~25 KB (plain ELF) |
+| `hightower.packed` | ~8 KB (self-extracting lzma dropper) |
+
+Both are well under 64 KB.
+
+## Running it
+
+```sh
+./hightower          # fullscreen
+./hightower -w       # windowed 1280x720 (resizable)
+./hightower -o       # write the soundtrack to hightower.wav and exit
+./hightower.packed   # same thing, packed
+```
+
+ESC quits. You need SDL2 and OpenGL with GLSL 1.30.
+
+## Building
+
+```sh
+make            # needs: GNU as + gcc (linker only), python3, xz, SDL2, libGL
+make shot       # optional: headless EGL frame grabber for testing the shader
+```
+
+## How it works
+
+* **`src/hightower.s`**: everything that runs on the CPU, in GNU `as` intel syntax:
+  * SDL2 window and GL context, fragment shader compile/link, main loop, timing
+  * **softsynth**: 120 BPM, 64 bars, rendered sample by sample before the show starts
+    (about 0.2 s): sine kick with pitch sweep, noise snare and snare roll, highpassed hats,
+    rolling two-saw bass with an envelope filter, a 6-saw stereo pad, a pulse arp,
+    a 3-saw supersaw lead, ping-pong delay, sidechain pumping and a tanh soft clipper.
+    It uses no libm. The sine is a parabolic approximation, the noise is an LCG.
+  * song data (bar flags, chords, arp pattern, lead melody) is a few hundred bytes of `.byte` tables
+* **`src/tower.frag`**: the sphere-traced world: the twisting, tapering tower with floor slabs,
+  a crown and an antenna; a domain-repeated city; a neon grid ground with wet reflections; glow
+  rings; a beacon; fog; ACES tonemapping; a 5x5 pixel font for the text; letterbox and grain.
+  It is minified at build time and `.incbin`'d into the binary.
+* **`tools/genfont.py`**: generates the font and the text lines as GLSL const arrays
+* **`tools/pack.sh`**: the classic Linux intro dropper (shell stub followed by an lzma payload)
+
+## Timeline
+
+| time   | bars  | scene                                   | music                  |
+|--------|-------|-----------------------------------------|------------------------|
+| 0–16   | 0–7   | ground level, windows light up          | pad, then arp          |
+| 16–32  | 8–15  | orbit up the tower, rings appear        | + kick, rolling bass   |
+| 32–48  | 16–23 | close spiral through the rings          | + hats, snare          |
+| 48–64  | 24–31 | top of the tower, beacon                | + supersaw lead        |
+| 64–80  | 32–39 | white sterile breakdown                 | pad + arp              |
+| 80–96  | 40–47 | build-up: the tower segments twist      | snare roll             |
+| 96–120 | 48–59 | drop: fly-in over the city, greetings   | everything             |
+| 120–128| 60–63 | pull-back, title, fade                  | outro                  |
