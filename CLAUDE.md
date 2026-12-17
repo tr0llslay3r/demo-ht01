@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-HIGHTOWER: a 128-second 64k demoscene intro for Linux x86-64. The CPU side is hand-written GNU `as` (intel syntax) assembly using SDL2 + OpenGL. The visuals come from a single sphere-traced GLSL 1.30 fragment shader. The size budget is the main constraint: the plain ELF is about 25 KB and the packed dropper about 8 KB, and both must stay well under 64 KB. Check sizes after changes (`make` prints them with `ls -l`).
+HIGHTOWER: a 144-second 64k demoscene intro for Linux x86-64. The CPU side is hand-written GNU `as` (intel syntax) assembly using SDL2 + OpenGL. The visuals come from a single sphere-traced GLSL 1.30 fragment shader. The size budget is the main constraint: the plain ELF is about 31 KB and the packed dropper about 10 KB, and both must stay well under 64 KB. Check sizes after changes (`make` prints them with `ls -l`).
 
 ## Commands
 
@@ -33,7 +33,9 @@ The built binaries `hightower`, `hightower.packed` and `preview.png` are committ
 
 ## Architecture
 
-**CPU ↔ GPU contract**: the only interface is one `uniform vec4 U = (time, width, height, 0)`. The shader derives everything else from time. The scene index is `S = int(T/16)` (16 s = 8 bars at 120 BPM), with an overridden split after 112 s, and each `S` branch in `main()` sets the camera and globals (`TW` twist, `RON` rings, `WH` white breakdown, `LIT` window lighting, `CH`, `K` kick pulse). The kick envelope in the shader is computed from time to match the synth's bar flags. **Timing changes must be made in both `src/tower.frag` and the `bartab` song data in `src/hightower.s`**. See the timeline table in README.md.
+**CPU ↔ GPU contract**: the only interface is one `uniform vec4 U = (time, width, height, 0)`. The shader derives everything else from time. The scene index is `S = int(T/16)` (16 s = 8 bars at 120 BPM), with an overridden split after 112 s and `S = 8` from 128 s, and each `S` branch in `main()` sets the camera and globals (`TW` twist, `RON` rings, `WH` white breakdown, `LIT` window lighting, `CH`, `K` kick pulse). The kick envelope in the shader is computed from time to match the synth's bar flags. **Timing changes must be made in both `src/tower.frag` and the `bartab` song data in `src/hightower.s`**. See the timeline table in README.md. Changing the total length also means `NSTEPS`/`NSAMP`/`FEND` in the assembly and the global fade at the end of `main()` in the shader.
+
+**Orbit scene (`S == 8`)** is not raymarched: `space()` intersects the planet analytically and is drawn instead of the `march`/`shade`/fog path. It uses its own sine-free hash `hs`/`n3`/`fb`, because `h1`'s `sin` hash breaks down at large inputs on GPUs.
 
 **`src/hightower.s` layout**:
 - `.set` constants at the top: SR 44100, `STEP` = samples per 16th note, `NSTEPS` = 1024 (64 bars), `NSAMP`, delay length/mask. These depend on each other; recompute `NSAMP = NSTEPS*STEP` if you change one.

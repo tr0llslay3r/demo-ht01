@@ -16,9 +16,9 @@
 
         .set SR,      44100
         .set STEP,    5512              # one 16th note @ 120 bpm
-        .set NSTEPS,  1024              # 64 bars
-        .set NSAMP,   5644288           # NSTEPS * STEP
-        .set FADELEN, 352768            # 4 bars fade out
+        .set NSTEPS,  1152              # 72 bars
+        .set NSAMP,   6349824           # NSTEPS * STEP
+        .set FADELEN, 176384            # 2 bars fade out
         .set DLEN,    16536             # delay: dotted 8th (3 steps)
         .set DMASK,   32767
         .set LAUNCH,  5380200           # 122 s: the crown lifts off
@@ -109,8 +109,8 @@ F3:       .float 3.0
 FM3:      .float -3.0
 F27:      .float 27.0
 F9:       .float 9.0
-FEND:     .float 128.0
-FINVFADE: .float 2.834724e-6            # 1/FADELEN
+FEND:     .float 144.0
+FINVFADE: .float 5.669448e-6            # 1/FADELEN
 FMASTER:  .float 0.85
 # kick
 FKBASE:   .float 0.00108844             # 48 Hz
@@ -180,7 +180,9 @@ bartab:
         .byte 0x93,0x93,0x93,0x93, 0x9b,0x9b,0x9b,0x9b        # 40 build
         .byte 0x7f,0x7f,0x7f,0x7f, 0x7f,0x7f,0x7f,0x7f        # 48 drop
         .byte 0x7f,0x7f,0x7f,0x7f                             # 56
-        .byte 0x03,0x03,0x03,0x01                             # 60 outro
+        .byte 0x03,0x03,0x03,0x03                             # 60 launch
+        .byte 0x01,0x01,0x03,0x03                             # 64 orbit
+        .byte 0x43,0x43,0x43,0x43                             # 68 sunrise
 
 # Am F C G  (pad/arp chord tones)
 chords: .byte 57,60,64,69,  53,57,60,65,  55,60,64,67,  55,59,62,67
