@@ -10,7 +10,7 @@
                                  ht-01
 ```
 
-A 144-second intro in the spirit of the old Farbrausch productions: a glowing
+A 176-second intro in the spirit of the old Farbrausch productions: a glowing
 skyscraper in a night city, light rings, a sterile white breakdown, a build-up and
 a drop. Written in x86-64 assembly.
 
@@ -19,8 +19,8 @@ and this README) was written by Claude Opus 5.5, an AI model made by Anthropic.
 
 | file               | size     |
 |--------------------|----------|
-| `hightower`        | ~31 KB (plain ELF) |
-| `hightower.packed` | ~10 KB (self-extracting lzma dropper) |
+| `hightower`        | ~36 KB (plain ELF) |
+| `hightower.packed` | ~12 KB (self-extracting lzma dropper) |
 
 Both are well under 64 KB.
 
@@ -75,6 +75,9 @@ make shot       # optional: headless EGL frame grabber for testing the shader
 | 64–80  | 32–39 | white sterile breakdown                 | pad + arp              |
 | 80–96  | 40–47 | build-up: the tower segments twist      | snare roll             |
 | 96–120 | 48–59 | drop: fly-in over the city, greetings   | everything             |
-| 120–128| 60–63 | pull-back, the crown launches as a rocket | pad + arp, launch rumble |
-| 128–136| 64–67 | orbit: night-side planet, city lights, aurora, the rocket heads for the horizon | pad, then arp |
-| 136–144| 68–71 | sunrise over the limb, title, fade | + lead |
+| 120–136| 60–67 | inside the tower: fractal machine room, the core charges, countdown, whiteout | kick, bass, hats, arp; + snare |
+| 136–144| 68–71 | pull-back, the crown launches as a rocket | pad + arp, launch rumble |
+| 144–152| 72–75 | orbit: night-side planet, city lights, aurora, the rocket heads for the horizon | pad, then arp |
+| 152–160| 76–79 | sunrise over the limb | + lead |
+| 160–168| 80–83 | the moon: the crown lands on its engine, dust ring, earthrise | lead, then the drop beat |
+| 168–176| 84–87 | title over the moon, fade | pad + lead, fade |

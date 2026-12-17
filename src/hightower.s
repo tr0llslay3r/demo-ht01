@@ -16,12 +16,12 @@
 
         .set SR,      44100
         .set STEP,    5512              # one 16th note @ 120 bpm
-        .set NSTEPS,  1152              # 72 bars
-        .set NSAMP,   6349824           # NSTEPS * STEP
+        .set NSTEPS,  1408              # 88 bars
+        .set NSAMP,   7760896           # NSTEPS * STEP
         .set FADELEN, 176384            # 2 bars fade out
         .set DLEN,    16536             # delay: dotted 8th (3 steps)
         .set DMASK,   32767
-        .set LAUNCH,  5380200           # 122 s: the crown lifts off
+        .set LAUNCH,  6085800           # 138 s: the crown lifts off
 
 # ---------------------------------------------------------------------------
 #  helper macros
@@ -109,7 +109,7 @@ F3:       .float 3.0
 FM3:      .float -3.0
 F27:      .float 27.0
 F9:       .float 9.0
-FEND:     .float 144.0
+FEND:     .float 176.0
 FINVFADE: .float 5.669448e-6            # 1/FADELEN
 FMASTER:  .float 0.85
 # kick
@@ -180,9 +180,13 @@ bartab:
         .byte 0x93,0x93,0x93,0x93, 0x9b,0x9b,0x9b,0x9b        # 40 build
         .byte 0x7f,0x7f,0x7f,0x7f, 0x7f,0x7f,0x7f,0x7f        # 48 drop
         .byte 0x7f,0x7f,0x7f,0x7f                             # 56
-        .byte 0x03,0x03,0x03,0x03                             # 60 launch
-        .byte 0x01,0x01,0x03,0x03                             # 64 orbit
-        .byte 0x43,0x43,0x43,0x43                             # 68 sunrise
+        .byte 0x1e,0x1e,0x1e,0x1e                             # 60 machine room
+        .byte 0x3e,0x3e,0x3e,0x3e                             # 64 core charging
+        .byte 0x03,0x03,0x03,0x03                             # 68 launch
+        .byte 0x01,0x01,0x03,0x03                             # 72 orbit
+        .byte 0x43,0x43,0x43,0x43                             # 76 sunrise
+        .byte 0x43,0x7f,0x7f,0x7f                             # 80 moon landing
+        .byte 0x43,0x43,0x03,0x01                             # 84 earthrise
 
 # Am F C G  (pad/arp chord tones)
 chords: .byte 57,60,64,69,  53,57,60,65,  55,60,64,67,  55,59,62,67

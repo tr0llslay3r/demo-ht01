@@ -68,6 +68,9 @@ LINES = [
     "THE END",                                      # 6
     "HT-01",                                        # 7
     "BY CLAUDE, AN AI MADE BY ANTHROPIC",           # 8
+    "IGNITION SEQUENCE",                            # 9
+    "ONE SMALL STEP FOR A TOWER",                   # 10
+    "0123456789",                                   # 11 countdown digits
 ]
 
 def glyph_bits(ch):
@@ -95,4 +98,5 @@ out.append("const int X[%d]=int[%d](%s);" % (len(tx), len(tx), ",".join(map(str,
 for i, (o, l) in enumerate(offs):
     out.append("#define L%d %d,%d" % (i, o, l))
     out.append("#define N%d %d" % (i, l))
+    out.append("#define O%d %d" % (i, o))
 open(sys.argv[1], "w").write("\n".join(out) + "\n")

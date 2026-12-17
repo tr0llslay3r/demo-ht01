@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-HIGHTOWER: a 144-second 64k demoscene intro for Linux x86-64. The CPU side is hand-written GNU `as` (intel syntax) assembly using SDL2 + OpenGL. The visuals come from a single sphere-traced GLSL 1.30 fragment shader. The size budget is the main constraint: the plain ELF is about 31 KB and the packed dropper about 10 KB, and both must stay well under 64 KB. Check sizes after changes (`make` prints them with `ls -l`).
+HIGHTOWER: a 176-second 64k demoscene intro for Linux x86-64. The CPU side is hand-written GNU `as` (intel syntax) assembly using SDL2 + OpenGL. The visuals come from a single sphere-traced GLSL 1.30 fragment shader. The size budget is the main constraint: the plain ELF is about 36 KB and the packed dropper about 12 KB, and both must stay well under 64 KB. Check sizes after changes (`make` prints them with `ls -l`).
 
 ## Commands
 
@@ -33,16 +33,16 @@ The built binaries `hightower`, `hightower.packed` and `preview.png` are committ
 
 ## Architecture
 
-**CPU ↔ GPU contract**: the only interface is one `uniform vec4 U = (time, width, height, 0)`. The shader derives everything else from time. The scene index is `S = int(T/16)` (16 s = 8 bars at 120 BPM), with an overridden split after 112 s and `S = 8` from 128 s, and each `S` branch in `main()` sets the camera and globals (`TW` twist, `RON` rings, `WH` white breakdown, `LIT` window lighting, `CH`, `K` kick pulse). The kick envelope in the shader is computed from time to match the synth's bar flags. **Timing changes must be made in both `src/tower.frag` and the `bartab` song data in `src/hightower.s`**. See the timeline table in README.md. Changing the total length also means `NSTEPS`/`NSAMP`/`FEND` in the assembly and the global fade at the end of `main()` in the shader.
+**CPU ↔ GPU contract**: the only interface is one `uniform vec4 U = (time, width, height, 0)`. The shader derives everything else from time. The scene index is `S = int(T/16)` (16 s = 8 bars at 120 BPM) up to 112 s. After that, explicit ranges at the top of `main()` set it, and they are not in numeric order: 6 drop, 9 machine room (120 s), 7 launch (136 s), 8 orbit (144 s), 10 moon (160 s). and each `S` branch in `main()` sets the camera and globals (`TW` twist, `RON` rings, `WH` white breakdown, `LIT` window lighting, `CH`, `K` kick pulse). The kick envelope in the shader is computed from time to match the synth's bar flags. **Timing changes must be made in both `src/tower.frag` and the `bartab` song data in `src/hightower.s`**. See the timeline table in README.md. Changing the total length also means `NSTEPS`/`NSAMP`/`FEND` in the assembly and the global fade at the end of `main()` in the shader.
 
-**Orbit scene (`S == 8`)** is not raymarched: `space()` intersects the planet analytically and is drawn instead of the `march`/`shade`/fog path. It uses its own sine-free hash `hs`/`n3`/`fb`, because `h1`'s `sin` hash breaks down at large inputs on GPUs.
+**Scenes 8–10 have their own renderers** and skip the city `march`/`shade`/fog path: `space()` (orbit, analytic planet), `machine()` (Menger lattice with its own march) and `moon()` (crater heightfield + lander, its own march and soft shadows). They use the sine-free hash `hs`/`n3`/`fb`, because `h1`'s `sin` hash breaks down at large inputs on GPUs. The countdown digits come from text line 11 via its `O11` offset define.
 
 **`src/hightower.s` layout**:
 - `.set` constants at the top: SR 44100, `STEP` = samples per 16th note, `NSTEPS` = 1024 (64 bars), `NSAMP`, delay length/mask. These depend on each other; recompute `NSAMP = NSTEPS*STEP` if you change one.
 - Macros for the DSP primitives (phase wrap, parabolic sine, saw, LCG noise in `r15d`, one-pole LP). No libm.
 - `.rodata`: instrument constants, then song data: `bartab` (per-bar instrument bit flags: 1 pad, 2 arp, 4 kick, 8 bass, 0x10 hats, 0x20 snare, 0x40 lead, 0x80 snare roll), `chords`, `bassn`, `arpseq`, `lead` (0 = hold, 255 = off), the WAV header, and the shader blob.
 - `.bss`: synth state and runtime globals.
-- The launch rumble in `synth` is keyed to the sample index `LAUNCH` (122 s), not to `bartab`. It matches the rocket liftoff in shader scene `S == 7` (`LT > 2`).
+- The launch rumble in `synth` is keyed to the sample index `LAUNCH` (138 s), not to `bartab`. It matches the rocket liftoff in shader scene `S == 7` (`LT > 2`).
 - `on_step`: triggers instruments on each 16th step. `synth`: renders the whole track into `musbuf` (stereo float) before the show starts. `softclip`: tanh approximation.
 - `main`: parses args, sets PRIME offload env vars (only when the NVIDIA EGL vendor json exists and nothing is set yet), sets up SDL/GL, compiles the shader, then runs the loop. `draw` renders into an FBO capped at `maxh` (1080, or 540 with `-l`) and blits it scaled up to the window.
 

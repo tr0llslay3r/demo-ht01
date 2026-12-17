@@ -6,6 +6,7 @@ float T, K, LT, TW, SP, LIT, CH, RON, WH;
 int S;
 vec3 G, TQ;
 float M, TD, LF, FL;
+float mh(vec2 p);
 
 const float H = 48.;
 
@@ -64,6 +65,13 @@ float pg(vec3 ro, vec3 rd, vec3 q, float k){
     return dot(v, rd) > 0. ? exp(-length(cross(v, rd)) / length(v) * k) : 0.;
 }
 
+vec3 stars(vec3 rd){
+    vec2 sc = vec2(atan(rd.z, rd.x), asin(rd.y)) * 380.;
+    float st = step(.996, h2(floor(sc))) * h2(floor(sc) + 7.);
+    float mw = fb(rd * 4.) * exp(-abs(dot(rd, normalize(vec3(.5, .8, .3)))) * 5.);
+    return vec3(st) * .9 + vec3(.35, .3, .6) * mw * mw * .25;
+}
+
 vec3 space(vec3 ro, vec3 rd, vec3 fw, vec3 rt, vec3 up){
     vec3 C = vec3(0, -PR, 0), oc = ro - C;
     // sun: rises over the limb on bar 68 (LT = 8)
@@ -103,10 +111,7 @@ vec3 space(vec3 ro, vec3 rd, vec3 fw, vec3 rt, vec3 up){
         col += ag * fr * .5 + vec3(1., .4, .1) * ph * pow(fr, 3.) * 1.5;
     } else {
         // ---- space: stars, milky way, sun
-        vec2 sc = vec2(atan(rd.z, rd.x), asin(rd.y)) * 380.;
-        float st = step(.996, h2(floor(sc))) * h2(floor(sc) + 7.);
-        float mw = fb(rd * 4.) * exp(-abs(dot(rd, normalize(vec3(.5, .8, .3)))) * 5.);
-        col = vec3(st) * .9 + vec3(.35, .3, .6) * mw * mw * .25;
+        col = stars(rd);
         float sd = dot(rd, L);
         col += vec3(1., .95, .85) * (smoothstep(.99955, .9997, sd) * 30. + exp((sd - 1.) * 900.) * 4.);
         // atmosphere rim above the limb
@@ -149,6 +154,159 @@ vec3 space(vec3 ro, vec3 rd, vec3 fw, vec3 rt, vec3 up){
         vec3 fl = vec3(.5, .7, 1.) * exp(-abs(d.y) * 120.) * exp(-abs(d.x) * 1.2) * .8;
         col += fl * vis * (1. + 2. * exp(-max(LT - 8., 0.) * 1.5));
     }
+    return col;
+}
+
+// ---------------------------------------------------------------- machine room
+// inside the tower: an endless Menger lattice around a shaft, the core charging
+float CG;
+
+float mg(vec3 p){
+    vec3 q = p / 4.;
+    float d = -1e3, s = 1.;
+    for (int i = 0; i < 4; i++){
+        vec3 a = mod(q * s, 2.) - 1.;
+        s *= 3.;
+        vec3 r = abs(1. - 3. * abs(a));
+        d = max(d, (min(max(r.x, r.y), min(max(r.y, r.z), max(r.z, r.x))) - 1.) / s);
+    }
+    return max(d * 4., 3.2 - length(p.xz));
+}
+
+vec3 machine(vec3 ro, vec3 rd){
+    float t = .02;
+    vec3 g = vec3(0);
+    for (int i = 0; i < 130; i++){
+        vec3 p = ro + rd * t;
+        float d = mg(p), cd = length(p.xz) - .2;
+        float st = min(d * .8, max(cd * .6, .05));
+        float fl = .6 + .4 * sin(p.y * 2. - T * 12.);
+        g += vec3(.3, .7, 1.) * exp(-max(cd, 0.) * 6.) * st * (.15 + CG * 1.2) * fl * (1. + K * 2.);
+        if (d < .002 * t || t > 70.) break;
+        t += st;
+    }
+    vec3 col = vec3(0);
+    if (t < 70.){
+        vec3 p = ro + rd * t;
+        vec2 e = vec2(.003, 0);
+        vec3 n = normalize(vec3(mg(p + e.xyy) - mg(p - e.xyy), mg(p + e.yxy) - mg(p - e.yxy), mg(p + e.yyx) - mg(p - e.yyx)));
+        vec3 lv = vec3(-p.x, 0, -p.z);
+        float ld = length(lv); lv /= ld;
+        float dif = max(dot(n, lv), 0.) / (1. + ld * ld * .015);
+        float sp = pow(max(dot(reflect(rd, n), lv), 0.), 30.);
+        // circuit traces on the faces: energy pulses climb towards the top
+        vec3 c3 = abs(fract(p * 2.) - .5), an = abs(n);
+        float tl = an.x > .5 ? min(c3.y, c3.z) : an.y > .5 ? min(c3.x, c3.z) : min(c3.x, c3.y);
+        vec3 cl = floor(p * 2.);
+        float on = step(.7, h2(cl.xz + cl.y * 7.31));
+        float pu = exp(-fract(p.y * .08 - T * .5 + h2(cl.xz) * .3) * 5.);
+        vec3 tc = mix(vec3(1., .45, .1), vec3(.3, .8, 1.), step(.75, h2(cl.zy)));
+        col = vec3(.045, .05, .065) * (dif * (.5 + CG * 3.) + .06) + vec3(.6, .8, 1.) * sp * dif * (.3 + CG);
+        col += tc * smoothstep(.04, .0, tl) * on * (.15 + pu * 2. * (.3 + CG)) * (1. + K);
+        col = mix(col, vec3(.0, .004, .01), 1. - exp(-t * .06));
+    }
+    return col + g;
+}
+
+// ---------------------------------------------------------------- moon
+vec3 LP;            // where the crown touches down
+float ML;           // distance to the lander from the last mm() call
+
+float crat(vec2 p){
+    vec2 id = floor(p), f = fract(p) - .5;
+    vec2 o = (vec2(h2(id), h2(id + 3.1)) - .5) * .25;
+    float r = .12 + .2 * h2(id + 7.7);
+    float d = length(f - o) / r;
+    return r * (d < 1. ? mix(-.5, .15, d * d) : .15 * exp(-(d - 1.) * 5.));
+}
+
+float mh(vec2 p){
+    return crat(p * .1) * 10. + crat(p * .37 + 3.) * 2.7 + crat(p * 1.3 + 7.) * .77;
+}
+
+float sgd(vec3 p, vec3 a, vec3 b){
+    vec3 pa = p - a, ba = b - a;
+    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.));
+}
+
+// the crown of the tower, now with landing legs
+float lander(vec3 q){
+    float d = min(bx(q - vec3(0, 1.9, 0), vec3(1.26, 1.5, 1.26)), bx(q - vec3(0, 4.4, 0), vec3(.72, 1., .72)));
+    d = min(d, max(length(q.xz) - .1, abs(q.y - 9.4) - 4.));
+    q.xz = abs(q.xz);
+    return min(d, sgd(q, vec3(1., .9, 1.), vec3(2., 0, 2.)) - .08);
+}
+
+float mm(vec3 p){
+    vec3 q = p - LP;
+    ML = length(q.xz) > 4. || q.y < -1. || q.y > 15. ? max(length(q.xz) - 3., 1.) : lander(q);
+    return min((p.y - mh(p.xz)) * .5, ML);
+}
+
+vec3 earth(vec3 rd){
+    vec3 ED = normalize(vec3(-.25, .2, -1.));
+    vec3 er = normalize(cross(ED, vec3(0, 1, 0))), eu = cross(er, ED);
+    vec2 q = vec2(dot(rd, er), dot(rd, eu)) / .09;
+    float l = length(q);
+    if (dot(rd, ED) < 0.) return vec3(0);
+    if (l > 1.) return vec3(.2, .4, 1.) * exp(-(l - 1.) * 25.) * .25;
+    vec3 n = vec3(q, sqrt(1. - l * l));
+    vec3 np = n; np.xz *= R(T * .05);
+    float land = smoothstep(.5, .56, fb(np * 2.6));
+    float cl = smoothstep(.52, .8, fb(np * 5.));
+    vec3 a = mix(mix(vec3(.02, .08, .25), vec3(.15, .2, .08), land), vec3(.9), cl);
+    float dif = max(dot(n, normalize(vec3(-.9, .3, .35))), 0.);
+    return a * dif * 1.6 + vec3(.2, .4, 1.) * pow(1. - n.z, 3.) * (dif + .05) + vec3(1., .6, .3) * land * (1. - cl) * step(.75, n3(np * 60.)) * smoothstep(.05, 0., dif) * .5;
+}
+
+vec3 moon(vec3 ro, vec3 rd){
+    vec3 SL = normalize(vec3(-.8, .22, -.35));
+    float t = .1;
+    vec3 g = vec3(0);
+    float dr = (LT - 2.) * 7., df = LT > 2. ? exp(-(LT - 2.) * .9) : 0.;
+    for (int i = 0; i < 160; i++){
+        vec3 p = ro + rd * t;
+        float d = mm(p), st = min(d * (1. + t * .012), ML);
+        if (FL > 0.){
+            // descent engine
+            vec3 q = p - LP;
+            float k = clamp(-q.y / 7., 0., 1.);
+            float pd = length(q + vec3(0, k * 7., 0)) - .4 - k * 1.6;
+            st = min(st, max(pd * .5, .08));
+            g += vec3(1., .5, .2) * FL * exp(-max(pd, 0.) * 2.) * st;
+        }
+        if (df > 0.){
+            // dust thrown up by the touchdown, a ring running outwards
+            float rr = abs(length(p.xz - LP.xz) - dr);
+            g += vec3(.55, .53, .5) * df * exp(-rr * 1.2) * exp(-max(p.y - LP.y, 0.) * 1.2) * min(st, .5) * .2;
+            st = min(st, max(rr * .5, .3));
+        }
+        if (d < .002 * t || t > 260.) break;
+        // climbing above every crater rim and the lander: nothing left to hit
+        if (rd.y > 0. && p.y > max(1.2, LP.y + 15.)){ t = 999.; break; }
+        t += st;
+    }
+    vec3 col;
+    if (t > 260.) col = stars(rd) * .7 + earth(rd);
+    else {
+        vec3 p = ro + rd * t;
+        vec2 e = vec2(.01, 0);
+        vec3 n = normalize(vec3(mm(p + e.xyy) - mm(p - e.xyy), mm(p + e.yxy) - mm(p - e.yxy), mm(p + e.yyx) - mm(p - e.yyx)));
+        float sh = 1., s = .1;
+        for (int i = 0; i < 20; i++){
+            float h = mm(p + n * .03 + SL * s);
+            sh = min(sh, 8. * h / s);
+            s += clamp(h, .15, 3.);
+            if (sh < .01 || s > 50.) break;
+        }
+        sh = clamp(sh, 0., 1.);
+        float il = step(lander(p - LP), .02);
+        vec3 al = mix(vec3(.3 + .12 * n3(p * 2.) + .06 * n3(p * 9.)), vec3(.45, .47, .5), il);
+        col = al * (max(dot(n, SL), 0.) * sh * vec3(1., .97, .92) * 2.2 + vec3(.05, .07, .12) * (.5 + .5 * n.y));
+        col += vec3(1., .6, .3) * il * step(.6, fract(p.y * .5 + .3)) * step(abs(fract(atan(p.x - LP.x, p.z - LP.z) * 2.) - .5), .2) * .4;
+    }
+    col += g;
+    col += vec3(1., .25, .1) * pg(ro, rd, LP + vec3(0, 13.4, 0), 400.) * step(.5, fract(T)) * 3.;
     return col;
 }
 
@@ -309,11 +467,14 @@ void main(){
     vec2 uv = (2. * gl_FragCoord.xy - U.yz) / U.z;
     S = int(T / 16.);
     LT = T - float(S) * 16.;
-    if (T >= 112.){ S = T < 120. ? 6 : 7; LT = T - (T < 120. ? 96. : 120.); }
-    if (T >= 128.){ S = 8; LT = T - 128.; }
+    if (T >= 112.){ S = 6; LT = T - 96.; }
+    if (T >= 120.){ S = 9; LT = T - 120.; }
+    if (T >= 136.){ S = 7; LT = T - 136.; }
+    if (T >= 144.){ S = 8; LT = T - 144.; }
+    if (T >= 160.){ S = 10; LT = T - 160.; }
     // kick envelope (bars 8..31 and 48..59)
     float bt = T * 2.;
-    K = ((T >= 16. && T < 64.) || (T >= 96. && T < 120.)) ? exp(-fract(bt) * 7.) : 0.;
+    K = ((T >= 16. && T < 64.) || (T >= 96. && T < 136.) || (T >= 162. && T < 168.)) ? exp(-fract(bt) * 7.) : 0.;
     TW = .0; SP = 0.; LF = 0.; FL = 0.; LIT = 999.; CH = 1.; RON = 0.; WH = 0.;
     vec3 ro, ta; float roll = 0.;
 
@@ -373,12 +534,30 @@ void main(){
         FL = smoothstep(1.2, 2., LT) * (1. + 2. * exp(-lo * 2.));
         float sh = smoothstep(1.2, 2., LT) * exp(-lo * .7) * 1.5;
         ro += vec3(h1(T * 61.) - .5, h1(T * 67.) - .5, 0) * sh;
-    } else {
+    } else if (S == 9){
+        // up the shaft inside the tower, circling the charging core
+        float a = LT * .32;
+        ro = vec3(sin(a) * 2., LT * 2.6, cos(a) * 2.);
+        ta = vec3(sin(a + 1.6) * 1.2, ro.y + 2.5 + LT * .1, cos(a + 1.6) * 1.2);
+        CG = LT * LT / 256.;
+        roll = sin(LT * .5) * .2;
+        ro.xz += (vec2(h1(T * 53.), h1(T * 59.)) - .5) * smoothstep(10., 16., LT) * .15;
+    } else if (S == 8){
         // orbit: the planet turns below, the sun comes up over the limb
         float a = LT * .012 - .03;
         ro = vec3(0, 5., 0);
         ta = ro + vec3(sin(a), -.36 + LT * .004, -cos(a));
         roll = -.06 + LT * .004;
+    } else {
+        // the moon: the crown comes down on its engine, then earthrise
+        float lo = max(2. - LT, 0.);
+        LP = vec3(0, mh(vec2(0)) + lo * lo * 6., 0);
+        FL = smoothstep(2.4, 1.9, LT);
+        float a = .3 + LT * .02, r = 24. - LT * .45;
+        ro = vec3(sin(a) * r, 0, cos(a) * r);
+        ro.y = mh(ro.xz) * .3 + mh(vec2(0)) * .7 + 2.6 + LT * .12;
+        ta = LP + vec3(0, 3.5 + LT * .15, 0);
+        ro += vec3(h1(T * 61.) - .5, h1(T * 67.) - .5, 0) * exp(-abs(LT - 2.) * 3.) * .5;
     }
 
     vec3 fw = normalize(ta - ro);
@@ -387,7 +566,10 @@ void main(){
     vec3 rd = normalize(uv.x * rt + uv.y * up + 1.6 * fw);
 
     vec3 col;
-    if (S == 8) col = space(ro, rd, fw, rt, up); else {
+    if (S == 8) col = space(ro, rd, fw, rt, up);
+    else if (S == 9) col = machine(ro, rd);
+    else if (S == 10) col = moon(ro, rd);
+    else {
     G = vec3(0);
     float t = march(ro, rd, 220);
     float m = M;
@@ -414,7 +596,9 @@ void main(){
     }
 
     // flashes on section starts
-    if (S == 1 || S == 2 || S == 3 || S == 6 || S == 8) col += exp(-LT * 2.5) * .8;
+    if (S == 1 || S == 2 || S == 3 || S == 6 || S == 8 || S == 9) col += exp(-LT * 2.5) * .8;
+    if (S == 9) col += vec3(.7, .85, 1.) * pow(smoothstep(13.5, 16., LT), 2.) * 3.;
+    if (S == 10 && LT > 2.) col += vec3(.9, .85, .8) * exp(-(LT - 2.) * 4.) * .5;
     if (S == 7 && LT > 2.) col += vec3(1., .8, .6) * exp(-(LT - 2.) * 3.) * .7;
     if (S == 5) col += step(.85, fract(T * (LT < 8. ? 2. : LT < 12. ? 4. : 8.))) * .15 * LT / 16.;
     col += K * vec3(.005, .012, .03) * (1. - WH);
@@ -438,7 +622,15 @@ void main(){
         float hw = float(N5) * 3. * .022;
         tf = 1.; tx = txt(uv, L5, .022, vec2(1.9 + hw - (T - 97.5) * (2. * hw + 3.8) / 22.5, -.62));
     }
-    if (T > 137.5 && T < 143.5){ tf = smoothstep(137.5, 138.5, T) * smoothstep(143.5, 142.5, T); tx = txt(uv, L1, .05, vec2(0, .42)); tx = max(tx, txt(uv, L7, .016, vec2(0, .2))); }
+    if (T > 123. && T < 129.){ tf = smoothstep(123., 124., T) * smoothstep(129., 128., T); tx = txt(uv, L9, .025, vec2(0, -.6)); }
+    if (T > 131. && T < 136.){
+        // countdown 5..1, one big digit a second
+        float f = fract(T);
+        tf = smoothstep(0., .1, f) * smoothstep(1., .7, f);
+        tx = txt(uv, O11 + 6 - int(T - 130.), 1, .09 - f * .02, vec2(0));
+    }
+    if (T > 163.5 && T < 168.){ tf = smoothstep(163.5, 164.5, T) * smoothstep(168., 167., T); tx = txt(uv, L10, .022, vec2(0, -.6)); }
+    if (T > 168.5 && T < 174.5){ tf = smoothstep(168.5, 169.5, T) * smoothstep(174.5, 173.5, T); tx = txt(uv, L1, .05, vec2(0, .42)); tx = max(tx, txt(uv, L7, .016, vec2(0, .2))); }
     float fl = .85 + .15 * h1(floor(T * 30.));
     // backing plate: dark halo at night, white halo in the white scene
     col = mix(col, vec3(WH), min(tx.y * .3, .85) * tf);
@@ -449,6 +641,6 @@ void main(){
     col *= step(abs(uv.y), .82);
     col *= 1. - .35 * dot(uv * .5, uv * .5);
     col += (h2(uv * 100. + fract(T * 7.)) - .5) * .04;
-    col *= smoothstep(0., 2., T) * smoothstep(144., 142., T);
+    col *= smoothstep(0., 2., T) * smoothstep(176., 174., T);
     gl_FragColor = vec4(col, 1.);
 }
