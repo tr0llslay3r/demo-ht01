@@ -26,7 +26,7 @@ The built binaries `hightower`, `hightower.packed` and `preview.png` are committ
 
 ## Build pipeline (it spans several files)
 
-1. `tools/genfont.py` -> `build/text.glsl`: the 5x5 font bitmap `F[]`, the text string glyph indices `X[]`, and `#define Ln offset,len` for each line in `LINES`. **The shader refers to text by line index (`L0`..`L7`)**, so if you reorder or insert lines, update the shader's uses.
+1. `tools/genfont.py` -> `build/text.glsl`: the 5x5 font bitmap `F[]`, the text string glyph indices `X[]`, and `#define Ln offset,len` plus `#define Nn len` for each line in `LINES`. **The shader refers to text by line index (`L0`..`L8`, `N5` sizes the scroller)**, so if you reorder or insert lines, update the shader's uses.
 2. `tools/minify.py` concatenates `src/header.glsl` (`#version 130`), `build/text.glsl` and `src/tower.frag` into `build/shader.glsl`. It strips comments and whitespace and keeps preprocessor lines. It is regex-based, not a parser, so avoid constructs that it could break.
 3. `src/hightower.s` pulls in the minified shader with `.incbin "build/shader.glsl"` (path relative to the repo root, so run `as` from the root).
 4. It is linked with `gcc -no-pie ... -s`, then `tools/pack.sh` prepends a `sed|xzcat` shell stub to an lzma payload.
@@ -40,6 +40,7 @@ The built binaries `hightower`, `hightower.packed` and `preview.png` are committ
 - Macros for the DSP primitives (phase wrap, parabolic sine, saw, LCG noise in `r15d`, one-pole LP). No libm.
 - `.rodata`: instrument constants, then song data: `bartab` (per-bar instrument bit flags: 1 pad, 2 arp, 4 kick, 8 bass, 0x10 hats, 0x20 snare, 0x40 lead, 0x80 snare roll), `chords`, `bassn`, `arpseq`, `lead` (0 = hold, 255 = off), the WAV header, and the shader blob.
 - `.bss`: synth state and runtime globals.
+- The launch rumble in `synth` is keyed to the sample index `LAUNCH` (122 s), not to `bartab`. It matches the rocket liftoff in shader scene `S == 7` (`LT > 2`).
 - `on_step`: triggers instruments on each 16th step. `synth`: renders the whole track into `musbuf` (stereo float) before the show starts. `softclip`: tanh approximation.
 - `main`: parses args, sets PRIME offload env vars (only when the NVIDIA EGL vendor json exists and nothing is set yet), sets up SDL/GL, compiles the shader, then runs the loop. `draw` renders into an FBO capped at `maxh` (1080, or 540 with `-l`) and blits it scaled up to the window.
 

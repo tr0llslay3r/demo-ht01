@@ -21,6 +21,7 @@
         .set FADELEN, 352768            # 4 bars fade out
         .set DLEN,    16536             # delay: dotted 8th (3 steps)
         .set DMASK,   32767
+        .set LAUNCH,  5380200           # 122 s: the crown lifts off
 
 # ---------------------------------------------------------------------------
 #  helper macros
@@ -161,6 +162,11 @@ FLVOL:    .float 0.075
 # delay
 FDFB:     .float 0.42
 FDMIX:    .float 0.6
+# launch rumble
+FRINV:    .float 3.779289e-6            # 1/(6 s)
+FRCB:     .float 0.006
+FRCE:     .float 0.05
+FRVOL:    .float 5.0
 
 # --- song data -------------------------------------------------------------
 # per bar instrument flags: 1 pad, 2 arp, 4 kick, 8 bass, 0x10 hats,
@@ -268,6 +274,8 @@ lamp: .skip 4
 lgate:.skip 4
 ly1:  .skip 4
 ly2:  .skip 4
+ry1:  .skip 4
+ry2:  .skip 4
         .balign 8
 musbuf: .skip 8
 win:    .skip 8
@@ -665,6 +673,31 @@ synth:
         mulss   xmm5, [rip+FDMIX]
         addss   xmm14, xmm4
         addss   xmm15, xmm5
+
+        # ---------------- launch rumble: lowpassed noise, bright at ignition,
+        #                  darker and quieter as the rocket climbs away
+        cmp     r14d, LAUNCH
+        jb      .Lnolaunch
+        mov     eax, r14d
+        sub     eax, LAUNCH
+        cvtsi2ss xmm6, eax
+        mulss   xmm6, [rip+FRINV]
+        minss   xmm6, [rip+F1]
+        movss   xmm7, [rip+F1]
+        subss   xmm7, xmm6                      # env = 1 - x
+        NOISE
+        movss   xmm5, xmm7
+        mulss   xmm5, xmm7
+        mulss   xmm5, [rip+FRCE]
+        addss   xmm5, [rip+FRCB]                # cutoff falls with env^2
+        LP      xmm0, xmm5, ry1
+        LP      xmm0, xmm5, ry2
+        mulss   xmm0, xmm7
+        mulss   xmm0, [rip+FRVOL]
+        addss   xmm14, xmm0
+        mulss   xmm0, [rip+FHR]                 # slightly wider in stereo
+        addss   xmm15, xmm0
+.Lnolaunch:
 
         # ---------------- master: fade out, soft clip
         mov     eax, NSAMP

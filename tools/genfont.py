@@ -62,9 +62,12 @@ LINES = [
     "REACH FOR THE SKY",                            # 4
     "GREETINGS TO  FARBRAUSCH * CONSPIRACY * FAIRLIGHT * "
     "ASD * MERCURY * LOONIES * TBC * LNX * RAZOR 1911 * "
-    "AND ALL LINUX SCENERS",                        # 5
+    "AND ALL LINUX SCENERS   * * *   THIS INTRO WAS WRITTEN BY CLAUDE OPUS 5.5, "
+    "AN AI MADE BY ANTHROPIC: THE X86-64 ASSEMBLY, THE SOFTSYNTH, THE MUSIC, "
+    "THE RAYMARCHER AND EVEN THE FONT YOU ARE READING   * * *",  # 5
     "THE END",                                      # 6
     "HT-01",                                        # 7
+    "BY CLAUDE, AN AI MADE BY ANTHROPIC",           # 8
 ]
 
 def glyph_bits(ch):
@@ -91,4 +94,5 @@ out.append("const int F[%d]=int[%d](%s);" % (len(font), len(font), ",".join(map(
 out.append("const int X[%d]=int[%d](%s);" % (len(tx), len(tx), ",".join(map(str, tx))))
 for i, (o, l) in enumerate(offs):
     out.append("#define L%d %d,%d" % (i, o, l))
+    out.append("#define N%d %d" % (i, l))
 open(sys.argv[1], "w").write("\n".join(out) + "\n")

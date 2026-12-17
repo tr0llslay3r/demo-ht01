@@ -14,10 +14,13 @@ A 128-second intro in the spirit of the old Farbrausch productions: a glowing
 skyscraper in a night city, light rings, a sterile white breakdown, a build-up and
 a drop. Written in x86-64 assembly.
 
+Everything here (the assembly, the softsynth and the music, the raymarcher, the font
+and this README) was written by Claude Opus 5.5, an AI model made by Anthropic.
+
 | file               | size     |
 |--------------------|----------|
-| `hightower`        | ~25 KB (plain ELF) |
-| `hightower.packed` | ~8 KB (self-extracting lzma dropper) |
+| `hightower`        | ~27 KB (plain ELF) |
+| `hightower.packed` | ~9 KB (self-extracting lzma dropper) |
 
 Both are well under 64 KB.
 
@@ -72,4 +75,4 @@ make shot       # optional: headless EGL frame grabber for testing the shader
 | 64–80  | 32–39 | white sterile breakdown                 | pad + arp              |
 | 80–96  | 40–47 | build-up: the tower segments twist      | snare roll             |
 | 96–120 | 48–59 | drop: fly-in over the city, greetings   | everything             |
-| 120–128| 60–63 | pull-back, title, fade                  | outro                  |
+| 120–128| 60–63 | pull-back, the crown launches as a rocket, title, fade | outro + launch rumble |
