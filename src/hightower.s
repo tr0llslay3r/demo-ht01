@@ -227,11 +227,15 @@ wavhdr: .ascii "RIFF"
 shader_src:
         .incbin "build/shader.glsl"
         .byte 0
+post_src:
+        .incbin "build/post.glsl"
+        .byte 0
 
 # ===========================================================================
         .data
         .balign 8
 srcptr: .quad shader_src
+postptr:.quad post_src
 maxh:   .long 1080                      # internal render height cap
 aspec:  .long  SR                       # freq
         .short 0x8120                   # AUDIO_F32SYS
@@ -288,8 +292,11 @@ win:    .skip 8
 t0:     .skip 8
 pfreq:  .skip 8
 uloc:   .skip 4
+puloc:  .skip 4
+prog:   .skip 4
+pprog:  .skip 4
 fbo:    .skip 4
-rbo:    .skip 4
+tex:    .skip 4
 iw:     .skip 4
 ih:     .skip 4
 allocw: .skip 4
@@ -848,51 +855,27 @@ main:
         xor     edi, edi
         call    SDL_ShowCursor
 
-        # ---- shader
-        mov     edi, 0x8B30                     # GL_FRAGMENT_SHADER
-        call    glCreateShader
-        mov     r12d, eax
-        mov     edi, r12d
-        mov     esi, 1
-        lea     rdx, [rip+srcptr]
-        xor     ecx, ecx
-        call    glShaderSource
-        mov     edi, r12d
-        call    glCompileShader
-        mov     edi, r12d
-        mov     esi, 0x8B81                     # GL_COMPILE_STATUS
-        lea     rdx, [rip+status]
-        call    glGetShaderiv
-        cmp     dword ptr [rip+status], 0
-        jne     1f
-        mov     edi, r12d
-        mov     esi, 4096
-        xor     edx, edx
-        lea     rcx, [rip+logbuf]
-        call    glGetShaderInfoLog
-        lea     rdi, [rip+logbuf]
-        call    puts
-        mov     eax, 1
-        jmp     .Lexit
-1:      call    glCreateProgram
-        mov     r13d, eax
-        mov     edi, r13d
-        mov     esi, r12d
-        call    glAttachShader
-        mov     edi, r13d
-        call    glLinkProgram
-        mov     edi, r13d
-        call    glUseProgram
-        mov     edi, r13d
+        # ---- shaders: the scene, and the post pass (bloom, lens, grain)
+        lea     rdi, [rip+srcptr]
+        call    mkprog
+        mov     [rip+prog], eax
+        mov     edi, eax
         lea     rsi, [rip+uname]
         call    glGetUniformLocation
         mov     [rip+uloc], eax
+        lea     rdi, [rip+postptr]
+        call    mkprog
+        mov     [rip+pprog], eax
+        mov     edi, eax
+        lea     rsi, [rip+uname]
+        call    glGetUniformLocation
+        mov     [rip+puloc], eax
         mov     edi, 1
         lea     rsi, [rip+fbo]
         call    glGenFramebuffers
         mov     edi, 1
-        lea     rsi, [rip+rbo]
-        call    glGenRenderbuffers
+        lea     rsi, [rip+tex]
+        call    glGenTextures
 
         # warm-up frame so the driver finishes compiling before music starts
         call    draw_black
@@ -962,6 +945,51 @@ main:
         pop     rbp
         ret
 
+# rdi = address of a source pointer -> eax = linked program
+# (prints the log and exits on a compile error)
+mkprog:
+        push    rbx
+        push    r12
+        push    r13
+        mov     r13, rdi
+        mov     edi, 0x8B30                     # GL_FRAGMENT_SHADER
+        call    glCreateShader
+        mov     r12d, eax
+        mov     edi, r12d
+        mov     esi, 1
+        mov     rdx, r13
+        xor     ecx, ecx
+        call    glShaderSource
+        mov     edi, r12d
+        call    glCompileShader
+        mov     edi, r12d
+        mov     esi, 0x8B81                     # GL_COMPILE_STATUS
+        lea     rdx, [rip+status]
+        call    glGetShaderiv
+        cmp     dword ptr [rip+status], 0
+        jne     1f
+        mov     edi, r12d
+        mov     esi, 4096
+        xor     edx, edx
+        lea     rcx, [rip+logbuf]
+        call    glGetShaderInfoLog
+        lea     rdi, [rip+logbuf]
+        call    puts
+        mov     edi, 1
+        call    exit
+1:      call    glCreateProgram
+        mov     ebx, eax
+        mov     edi, ebx
+        mov     esi, r12d
+        call    glAttachShader
+        mov     edi, ebx
+        call    glLinkProgram
+        mov     eax, ebx
+        pop     r13
+        pop     r12
+        pop     rbx
+        ret
+
 # draw one frame at t = 0
 draw_black:
         xorps   xmm0, xmm0
@@ -995,22 +1023,41 @@ draw:
         mov     [rip+allocw], eax
         mov     eax, [rip+ih]
         mov     [rip+alloch], eax
-        mov     edi, 0x8D41                     # GL_RENDERBUFFER
-        mov     esi, [rip+rbo]
-        call    glBindRenderbuffer
-        mov     edi, 0x8D41
-        mov     esi, 0x8058                     # GL_RGBA8
-        mov     edx, [rip+iw]
-        mov     ecx, [rip+ih]
-        call    glRenderbufferStorage
+        mov     edi, 0x0DE1                     # GL_TEXTURE_2D
+        mov     esi, [rip+tex]
+        call    glBindTexture
+        mov     qword ptr [rsp], 0x1908         # GL_RGBA
+        mov     qword ptr [rsp+8], 0x1406       # GL_FLOAT
+        mov     qword ptr [rsp+16], 0           # no pixels
+        mov     edi, 0x0DE1
+        xor     esi, esi
+        mov     edx, 0x881A                     # GL_RGBA16F
+        mov     ecx, [rip+iw]
+        mov     r8d, [rip+ih]
+        xor     r9d, r9d
+        call    glTexImage2D
+        mov     edi, 0x0DE1
+        mov     esi, 0x2801                     # GL_TEXTURE_MIN_FILTER
+        mov     edx, 0x2703                     # GL_LINEAR_MIPMAP_LINEAR
+        call    glTexParameteri
+        mov     edi, 0x0DE1
+        mov     esi, 0x2802                     # GL_TEXTURE_WRAP_S
+        mov     edx, 0x812F                     # GL_CLAMP_TO_EDGE
+        call    glTexParameteri
+        mov     edi, 0x0DE1
+        mov     esi, 0x2803                     # GL_TEXTURE_WRAP_T
+        mov     edx, 0x812F
+        call    glTexParameteri
         mov     edi, 0x8D40                     # GL_FRAMEBUFFER
         mov     esi, [rip+fbo]
         call    glBindFramebuffer
         mov     edi, 0x8D40
         mov     esi, 0x8CE0                     # GL_COLOR_ATTACHMENT0
-        mov     edx, 0x8D41
-        mov     ecx, [rip+rbo]
-        call    glFramebufferRenderbuffer
+        mov     edx, 0x0DE1
+        mov     ecx, [rip+tex]
+        xor     r8d, r8d
+        call    glFramebufferTexture2D
+        # pass 1: the scene into the texture at capped resolution
 2:      mov     edi, 0x8D40
         mov     esi, [rip+fbo]
         call    glBindFramebuffer
@@ -1019,6 +1066,8 @@ draw:
         mov     edx, [rip+iw]
         mov     ecx, [rip+ih]
         call    glViewport
+        mov     edi, [rip+prog]
+        call    glUseProgram
         mov     edi, [rip+uloc]
         movss   xmm0, [rsp+32]
         cvtsi2ss xmm1, dword ptr [rip+iw]
@@ -1030,25 +1079,33 @@ draw:
         mov     edx, 1
         mov     ecx, 1
         call    glRecti
-        mov     edi, 0x8CA8                     # GL_READ_FRAMEBUFFER
-        mov     esi, [rip+fbo]
-        call    glBindFramebuffer
-        mov     edi, 0x8CA9                     # GL_DRAW_FRAMEBUFFER
+        # pass 2: mipmaps for the bloom, then post-process up to the window
+        mov     edi, 0x8D40
         xor     esi, esi
         call    glBindFramebuffer
-        mov     eax, [rip+ww]
-        mov     [rsp], rax
-        mov     eax, [rip+wh]
-        mov     [rsp+8], rax
-        mov     qword ptr [rsp+16], 0x4000      # GL_COLOR_BUFFER_BIT
-        mov     qword ptr [rsp+24], 0x2601      # GL_LINEAR
+        mov     edi, 0x0DE1
+        mov     esi, [rip+tex]
+        call    glBindTexture
+        mov     edi, 0x0DE1
+        call    glGenerateMipmap
         xor     edi, edi
         xor     esi, esi
-        mov     edx, [rip+iw]
-        mov     ecx, [rip+ih]
-        xor     r8d, r8d
-        xor     r9d, r9d
-        call    glBlitFramebuffer
+        mov     edx, [rip+ww]
+        mov     ecx, [rip+wh]
+        call    glViewport
+        mov     edi, [rip+pprog]
+        call    glUseProgram
+        mov     edi, [rip+puloc]
+        movss   xmm0, [rsp+32]
+        cvtsi2ss xmm1, dword ptr [rip+ww]
+        cvtsi2ss xmm2, dword ptr [rip+wh]
+        xorps   xmm3, xmm3
+        call    glUniform4f
+        mov     edi, -1
+        mov     esi, -1
+        mov     edx, 1
+        mov     ecx, 1
+        call    glRecti
         mov     rdi, [rip+win]
         call    SDL_GL_SwapWindow
 .Ldone:

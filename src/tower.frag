@@ -210,6 +210,7 @@ vec3 machine(vec3 ro, vec3 rd){
 
 // ---------------------------------------------------------------- moon
 vec3 LP;            // where the crown touches down
+vec2 RO;            // camera ground position: small craters fade out with distance
 float ML;           // distance to the lander from the last mm() call
 
 float crat(vec2 p){
@@ -221,7 +222,10 @@ float crat(vec2 p){
 }
 
 float mh(vec2 p){
-    return crat(p * .1) * 10. + crat(p * .37 + 3.) * 2.7 + crat(p * 1.3 + 7.) * .77;
+    // detail smaller than a pixel only shimmers: fade the small craters out with distance
+    float dc = length(p - RO);
+    return crat(p * .1) * 10. + crat(p * .37 + 3.) * 2.7 * clamp(2. - dc * .022, 0., 1.)
+         + crat(p * 1.3 + 7.) * .77 * clamp(1.5 - dc * .06, 0., 1.);
 }
 
 float sgd(vec3 p, vec3 a, vec3 b){
@@ -286,11 +290,14 @@ vec3 moon(vec3 ro, vec3 rd){
         if (rd.y > 0. && p.y > max(1.2, LP.y + 15.)){ t = 999.; break; }
         t += st;
     }
+    // the relaxed steps can land a little inside the ground, at a different
+    // depth every frame: pull the hit back onto the surface
+    if (t < 260.) for (int i = 0; i < 4; i++) t += mm(ro + rd * t);
     vec3 col;
     if (t > 260.) col = stars(rd) * .7 + earth(rd);
     else {
         vec3 p = ro + rd * t;
-        vec2 e = vec2(.01, 0);
+        vec2 e = vec2(.004 + t * .002, 0);      // wider normal filter far away
         vec3 n = normalize(vec3(mm(p + e.xyy) - mm(p - e.xyy), mm(p + e.yxy) - mm(p - e.yxy), mm(p + e.yyx) - mm(p - e.yyx)));
         float sh = 1., s = .1;
         for (int i = 0; i < 20; i++){
@@ -300,10 +307,16 @@ vec3 moon(vec3 ro, vec3 rd){
             if (sh < .01 || s > 50.) break;
         }
         sh = clamp(sh, 0., 1.);
-        float il = step(lander(p - LP), .02);
-        vec3 al = mix(vec3(.3 + .12 * n3(p * 2.) + .06 * n3(p * 9.)), vec3(.45, .47, .5), il);
+        mm(p);
+        float il = step(ML, p.y - mh(p.xz));    // whichever surface is nearer, no threshold
+        vec3 al = mix(vec3(.3 + .12 * n3(p * 2.) + .06 * n3(p * 9.) * exp(-t * .05)), vec3(.45, .47, .5), il);
         col = al * (max(dot(n, SL), 0.) * sh * vec3(1., .97, .92) * 2.2 + vec3(.05, .07, .12) * (.5 + .5 * n.y));
-        col += vec3(1., .6, .3) * il * step(.6, fract(p.y * .5 + .3)) * step(abs(fract(atan(p.x - LP.x, p.z - LP.z) * 2.) - .5), .2) * .4;
+        // lit windows on the lander, soft edged so they do not crawl
+        vec3 lq = p - LP;
+        float lu = abs(lq.x) > abs(lq.z) ? lq.z : lq.x;
+        float wd = .02 + t * .002;
+        float lw = smoothstep(wd, -wd, abs(fract(lq.y * .5 + .3) - .5) - .22) * smoothstep(wd, -wd, abs(fract(lu * 1.4) - .5) - .2);
+        col += vec3(1., .6, .3) * il * lw * step(.4, lq.y) * step(lq.y, 5.4) * .5;
     }
     col += g;
     col += vec3(1., .25, .1) * pg(ro, rd, LP + vec3(0, 13.4, 0), 400.) * step(.5, fract(T)) * 3.;
@@ -555,6 +568,7 @@ void main(){
         FL = smoothstep(2.4, 1.9, LT);
         float a = .3 + LT * .02, r = 24. - LT * .45;
         ro = vec3(sin(a) * r, 0, cos(a) * r);
+        RO = ro.xz;
         ro.y = mh(ro.xz) * .3 + mh(vec2(0)) * .7 + 2.6 + LT * .12;
         ta = LP + vec3(0, 3.5 + LT * .15, 0);
         ro += vec3(h1(T * 61.) - .5, h1(T * 67.) - .5, 0) * exp(-abs(LT - 2.) * 3.) * .5;
@@ -640,7 +654,7 @@ void main(){
     // letterbox, vignette, grain, global fades
     col *= step(abs(uv.y), .82);
     col *= 1. - .35 * dot(uv * .5, uv * .5);
-    col += (h2(uv * 100. + fract(T * 7.)) - .5) * .04;
     col *= smoothstep(0., 2., T) * smoothstep(176., 174., T);
-    gl_FragColor = vec4(col, 1.);
+    // alpha tells the post pass how much may bloom: not the white breakdown
+    gl_FragColor = vec4(col, 1. - WH * .95);
 }

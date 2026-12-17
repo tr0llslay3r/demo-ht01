@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-HIGHTOWER: a 176-second 64k demoscene intro for Linux x86-64. The CPU side is hand-written GNU `as` (intel syntax) assembly using SDL2 + OpenGL. The visuals come from a single sphere-traced GLSL 1.30 fragment shader. The size budget is the main constraint: the plain ELF is about 36 KB and the packed dropper about 12 KB, and both must stay well under 64 KB. Check sizes after changes (`make` prints them with `ls -l`).
+HIGHTOWER: a 176-second 64k demoscene intro for Linux x86-64. The CPU side is hand-written GNU `as` (intel syntax) assembly using SDL2 + OpenGL. The visuals come from a single sphere-traced GLSL 1.30 fragment shader. The size budget is the main constraint: the plain ELF is about 41 KB and the packed dropper about 13 KB, and both must stay well under 64 KB. Check sizes after changes (`make` prints them with `ls -l`).
 
 ## Commands
 
@@ -12,7 +12,7 @@ HIGHTOWER: a 176-second 64k demoscene intro for Linux x86-64. The CPU side is ha
 make                 # build hightower (stripped ELF) + hightower.packed (xz dropper)
 make clean
 make wav             # ./hightower -o -> hightower.wav (soundtrack only, no GL needed)
-make shot            # build/shot: headless EGL frame grabber for testing the shader
+make shot            # build/shot: headless EGL frame grabber, renders both passes like the intro
 tools/sheet.sh 4 20 36 52 68 84 100 124   # render up to 8 times (seconds) -> build/shots/sheet.png (needs ffmpeg, make shot first)
 
 ./hightower -w       # windowed 1280x720; -l = 540p internal res; ESC quits
@@ -20,7 +20,7 @@ tools/sheet.sh 4 20 36 52 68 84 100 124   # render up to 8 times (seconds) -> bu
 
 Dependencies: GNU as, gcc (linker only), python3, xz, SDL2, libGL (EGL + ffmpeg for the shot tools).
 
-There are no tests. Check shader changes visually with `build/shot build/shader.glsl W H prefix t1 t2 ...` (it prints the GL compile log on failure and writes PPMs) or with `tools/sheet.sh`. Check audio changes with `make wav`.
+There are no tests. Check shader changes visually with `build/shot build/shader.glsl build/post.glsl W H prefix t1 t2 ...` (pass `-` instead of the post shader to see the raw scene; it prints the GL compile log on failure and writes PPMs) or with `tools/sheet.sh`. For flicker, render two frames 1/60 s apart and compare them: that is how the moon shimmer was measured and fixed. Check audio changes with `make wav`.
 
 The built binaries `hightower`, `hightower.packed` and `preview.png` are committed. Rebuild them and commit them along with source changes (`preview.png` comes from `tools/sheet.sh`).
 
@@ -28,8 +28,9 @@ The built binaries `hightower`, `hightower.packed` and `preview.png` are committ
 
 1. `tools/genfont.py` -> `build/text.glsl`: the 5x5 font bitmap `F[]`, the text string glyph indices `X[]`, and `#define Ln offset,len` plus `#define Nn len` for each line in `LINES`. **The shader refers to text by line index (`L0`..`L8`, `N5` sizes the scroller)**, so if you reorder or insert lines, update the shader's uses.
 2. `tools/minify.py` concatenates `src/header.glsl` (`#version 130`), `build/text.glsl` and `src/tower.frag` into `build/shader.glsl`. It strips comments and whitespace and keeps preprocessor lines. It is regex-based, not a parser, so avoid constructs that it could break.
-3. `src/hightower.s` pulls in the minified shader with `.incbin "build/shader.glsl"` (path relative to the repo root, so run `as` from the root).
-4. It is linked with `gcc -no-pie ... -s`, then `tools/pack.sh` prepends a `sed|xzcat` shell stub to an lzma payload.
+3. `src/post.frag` is minified the same way into `build/post.glsl` (header + post only, no text).
+4. `src/hightower.s` pulls in both minified shaders with `.incbin "build/shader.glsl"` / `"build/post.glsl"` (path relative to the repo root, so run `as` from the root).
+5. It is linked with `gcc -no-pie ... -s`, then `tools/pack.sh` prepends a `sed|xzcat` shell stub to an lzma payload.
 
 ## Architecture
 
@@ -44,6 +45,6 @@ The built binaries `hightower`, `hightower.packed` and `preview.png` are committ
 - `.bss`: synth state and runtime globals.
 - The launch rumble in `synth` is keyed to the sample index `LAUNCH` (138 s), not to `bartab`. It matches the rocket liftoff in shader scene `S == 7` (`LT > 2`).
 - `on_step`: triggers instruments on each 16th step. `synth`: renders the whole track into `musbuf` (stereo float) before the show starts. `softclip`: tanh approximation.
-- `main`: parses args, sets PRIME offload env vars (only when the NVIDIA EGL vendor json exists and nothing is set yet), sets up SDL/GL, compiles the shader, then runs the loop. `draw` renders into an FBO capped at `maxh` (1080, or 540 with `-l`) and blits it scaled up to the window.
+- `main`: parses args, sets PRIME offload env vars (only when the NVIDIA EGL vendor json exists and nothing is set yet), sets up SDL/GL, compiles both shaders with `mkprog`, then runs the loop. `draw` has two passes. First, the scene goes into an RGBA16F texture capped at `maxh` (1080, or 540 with `-l`). Then the texture's mipmaps are generated, and `post.frag` scales it up to the window, adding bloom from the mip chain, chromatic aberration, letterbox and film grain. The scene's output alpha is the bloom mask: the white breakdown sets it near 0 so it does not blow out.
 
 Register/clobber conventions are documented in comments above each macro and routine. Keep them intact, because the synth loop relies on xmm registers and `r15d` surviving across calls.

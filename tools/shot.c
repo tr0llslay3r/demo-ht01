@@ -1,11 +1,34 @@
-// Headless frame renderer for testing the shader: shot shader.glsl W H out_prefix t1 t2 ...
+// Headless frame renderer for testing the shaders, same two passes as the intro:
+//   shot scene.glsl post.glsl W H out_prefix t1 t2 ...
+// The scene renders into a mipmapped RGBA16F texture, the post pass reads it.
+// Pass "-" as post.glsl to look at the raw scene pass.
+#ifndef GL_GLEXT_PROTOTYPES
+#define GL_GLEXT_PROTOTYPES
+#endif
 #include <EGL/egl.h>
 #include <GL/gl.h>
 #include <GL/glext.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+static GLuint prog(const char *fn) {
+  FILE *f = fopen(fn, "rb");
+  if (!f) { perror(fn); exit(1); }
+  static char src[200000];
+  src[fread(src, 1, sizeof src - 1, f)] = 0;
+  fclose(f);
+  const char *p = src;
+  GLuint sh = glCreateShader(GL_FRAGMENT_SHADER);
+  glShaderSource(sh, 1, &p, 0); glCompileShader(sh);
+  GLint ok; glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+  if (!ok) { char log[8192]; glGetShaderInfoLog(sh, 8192, 0, log); printf("%s: %s\n", fn, log); exit(1); }
+  GLuint pr = glCreateProgram(); glAttachShader(pr, sh); glLinkProgram(pr);
+  return pr;
+}
+
 int main(int c, char **v) {
-  int W = atoi(v[2]), H = atoi(v[3]);
+  int W = atoi(v[3]), H = atoi(v[4]);
   EGLDisplay d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
   eglInitialize(d, 0, 0);
   EGLint ca[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
@@ -18,23 +41,32 @@ int main(int c, char **v) {
   EGLContext ctx = eglCreateContext(d, cf, EGL_NO_CONTEXT, 0);
   eglMakeCurrent(d, s, s, ctx);
   printf("%s\n", glGetString(GL_RENDERER));
-  FILE *f = fopen(v[1], "rb"); static char src[200000]; src[fread(src, 1, sizeof src - 1, f)] = 0;
-  const char *p = src;
-  GLuint sh = glCreateShader(GL_FRAGMENT_SHADER);
-  glShaderSource(sh, 1, &p, 0); glCompileShader(sh);
-  GLint ok; glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
-  if (!ok) { char log[8192]; glGetShaderInfoLog(sh, 8192, 0, log); puts(log); return 1; }
-  GLuint pr = glCreateProgram(); glAttachShader(pr, sh); glLinkProgram(pr); glUseProgram(pr);
-  GLint loc = glGetUniformLocation(pr, "U");
+  GLuint scene = prog(v[1]), post = strcmp(v[2], "-") ? prog(v[2]) : 0;
+  GLint su = glGetUniformLocation(scene, "U"), pu = post ? glGetUniformLocation(post, "U") : -1;
+
+  GLuint tex, fbo;
+  glGenTextures(1, &tex); glBindTexture(GL_TEXTURE_2D, tex);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, W, H, 0, GL_RGBA, GL_FLOAT, 0);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glGenFramebuffers(1, &fbo); glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
   glViewport(0, 0, W, H);
+
   unsigned char *buf = malloc(W * H * 3);
-  for (int i = 5; i < c; i++) {
+  for (int i = 6; i < c; i++) {
     float t = atof(v[i]);
-    glUniform4f(loc, t, W, H, 0);
-    glRecti(-1, -1, 1, 1);
+    glBindFramebuffer(GL_FRAMEBUFFER, post ? fbo : 0);
+    glUseProgram(scene); glUniform4f(su, t, W, H, 0); glRecti(-1, -1, 1, 1);
+    if (post) {
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      glGenerateMipmap(GL_TEXTURE_2D);
+      glUseProgram(post); glUniform4f(pu, t, W, H, 0); glRecti(-1, -1, 1, 1);
+    }
     glFinish();
     glReadPixels(0, 0, W, H, GL_RGB, GL_UNSIGNED_BYTE, buf);
-    char fn[256]; sprintf(fn, "%s_%06.2f.ppm", v[4], t);
+    char fn[256]; sprintf(fn, "%s_%06.2f.ppm", v[5], t);
     FILE *o = fopen(fn, "wb"); fprintf(o, "P6 %d %d 255\n", W, H);
     for (int y = H - 1; y >= 0; y--) fwrite(buf + y * W * 3, 1, W * 3, o);
     fclose(o);

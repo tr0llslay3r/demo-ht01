@@ -19,8 +19,8 @@ and this README) was written by Claude Opus 5.5, an AI model made by Anthropic.
 
 | file               | size     |
 |--------------------|----------|
-| `hightower`        | ~36 KB (plain ELF) |
-| `hightower.packed` | ~12 KB (self-extracting lzma dropper) |
+| `hightower`        | ~41 KB (plain ELF) |
+| `hightower.packed` | ~13 KB (self-extracting lzma dropper) |
 
 Both are well under 64 KB.
 
@@ -44,7 +44,7 @@ set those variables. It renders at 1080p at most and scales up to the screen.
 
 ```sh
 make            # needs: GNU as + gcc (linker only), python3, xz, SDL2, libGL
-make shot       # optional: headless EGL frame grabber for testing the shader
+make shot       # optional: headless EGL frame grabber for testing the shaders (both passes)
 ```
 
 ## How it works
@@ -60,7 +60,11 @@ make shot       # optional: headless EGL frame grabber for testing the shader
 * **`src/tower.frag`**: the sphere-traced world: the twisting, tapering tower with floor slabs,
   a crown and an antenna; a domain-repeated city; a neon grid ground with wet reflections; glow
   rings; a beacon; fog; ACES tonemapping; a 5x5 pixel font for the text; letterbox and grain.
-  It is minified at build time and `.incbin`'d into the binary.
+  It is minified at build time and `.incbin`'d into the binary. From 120 s on, three more
+  worlds have their own renderers: a Menger-sponge machine room inside the tower, an orbital
+  planet with aurora and sunrise, and a cratered moon with soft shadows and a landing lander.
+* **`src/post.frag`**: the second pass. The frame is rendered into a mipmapped float texture,
+  and the mip chain gives the bloom almost for free; plus lens chromatic aberration and grain.
 * **`tools/genfont.py`**: generates the font and the text lines as GLSL const arrays
 * **`tools/pack.sh`**: the classic Linux intro dropper (shell stub followed by an lzma payload)
 

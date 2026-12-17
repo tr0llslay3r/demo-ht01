@@ -12,7 +12,11 @@ build/text.glsl: tools/genfont.py
 build/shader.glsl: src/header.glsl build/text.glsl src/tower.frag tools/minify.py
 	python3 tools/minify.py $@ src/header.glsl build/text.glsl src/tower.frag
 
-build/hightower.o: src/hightower.s build/shader.glsl
+build/post.glsl: src/header.glsl src/post.frag tools/minify.py
+	@mkdir -p build
+	python3 tools/minify.py $@ src/header.glsl src/post.frag
+
+build/hightower.o: src/hightower.s build/shader.glsl build/post.glsl
 	$(AS) --64 -o $@ src/hightower.s
 
 hightower: build/hightower.o
